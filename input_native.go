@@ -14,6 +14,8 @@ import (
 
 const canQuit = true
 
+func onlyTouch() bool { return false }
+
 const (
 	gamepad   = 0 // the first one
 	stickDead = 0.5

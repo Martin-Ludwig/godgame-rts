@@ -276,14 +276,16 @@ func (v *view) bar(g *core.Game) {
 	v.hand(core.MatterArea, "Stoff", p.Matter.String(), matterCells[p.Matter], "R1")
 	v.next(core.NextForceArea, forceCells[p.Force.Next()], "L2")
 	v.next(core.NextMatterArea, matterCells[p.Matter.Next()], "R2")
-	plate(core.PauseArea, panel)
 	a := core.PauseArea
+	plate(a, panel)
+	rl.DrawRectangleLinesEx(rl.Rectangle{X: float32(a.X + 2), Y: float32(a.Y + 2), Width: float32(a.W - 4), Height: float32(a.H - 4)}, 2, gold)
 	if showsKeys {
 		centered("Pause", a.X+a.W/2, a.Y+12, small, ivory)
 		padKey("Start", float32(a.X+a.W/2), float32(a.Y+50))
 	} else {
-		rl.DrawRectangle(a.X+a.W/2-13, a.Y+22, 9, 28, ivory)
-		rl.DrawRectangle(a.X+a.W/2+4, a.Y+22, 9, 28, ivory)
+		rl.DrawRectangle(a.X+a.W/2-11, a.Y+12, 8, 24, gold)
+		rl.DrawRectangle(a.X+a.W/2+3, a.Y+12, 8, 24, gold)
+		centered("Pause", a.X+a.W/2, a.Y+44, small, ivory)
 	}
 }
 
@@ -328,8 +330,11 @@ func (v *view) heading(g *core.Game) {
 		centered("Die alte Welt geht dabei verloren.", middle, 180, small, ivory)
 	case core.ControlsScreen:
 		centered(g.Heading(), middle, 16, large, gold)
-		for i, c := range controls {
-			y := int32(56 + i*37)
+		y := int32(56)
+		for _, c := range controls {
+			if onlyTouch() && c.touch == "" {
+				continue
+			}
 			if showsKeys {
 				for j, key := range c.pad {
 					padKey(key, float32(110+j*76), float32(y+12))
@@ -337,31 +342,36 @@ func (v *view) heading(g *core.Game) {
 				if len(c.pad) == 0 {
 					text("Steuerkreuz", 78, y+2, small, faint)
 				}
+			} else if onlyTouch() {
+				text(c.touch, 60, y+2, small, faint)
 			} else {
 				text(c.keyboard, 60, y+2, small, faint)
 			}
 			text(c.does, 250, y+2, small, ivory)
+			y += 37
 		}
 	default:
 		centered(g.Heading(), middle, 70, huge, gold)
 	}
 }
 
-// controls explains every button, with its name on the handheld and on a keyboard.
-var controls = []struct {
-	pad      []string
-	keyboard string
-	does     string
-}{
-	{nil, "Pfeile, Tippen", "Hand über die Karte bewegen"},
-	{[]string{"L1"}, "Q", "Kraft der linken Hand wirken"},
-	{[]string{"R1"}, "E", "Stoff der rechten Hand legen"},
-	{[]string{"L2", "X"}, "1", "Andere Kraft"},
-	{[]string{"R2", "Y"}, "2", "Anderer Stoff"},
-	{[]string{"A"}, "Enter", "Bestätigen, letzte Hand noch einmal"},
-	{[]string{"B"}, "Esc", "Zurück"},
-	{[]string{"Start"}, "P", "Pause"},
-	{[]string{"Select"}, "T", "Tempo der Zeit"},
+// control explains one button, with its name on the handheld, on a keyboard and for a finger.
+type control struct {
+	pad             []string
+	keyboard, touch string
+	does            string
+}
+
+var controls = []control{
+	{nil, "Pfeile, Tippen", "Karte", "Hand über die Karte bewegen"},
+	{[]string{"L1"}, "Q", "Feld Kraft", "Kraft der linken Hand wirken"},
+	{[]string{"R1"}, "E", "Feld Stoff", "Stoff der rechten Hand legen"},
+	{[]string{"L2", "X"}, "1", "Ganz links", "Andere Kraft"},
+	{[]string{"R2", "Y"}, "2", "Ganz rechts", "Anderer Stoff"},
+	{[]string{"A"}, "Enter", "", "Bestätigen, letzte Hand noch einmal"},
+	{[]string{"B"}, "Esc", "", "Zurück"},
+	{[]string{"Start"}, "P", "Mitte unten", "Pause"},
+	{[]string{"Select"}, "T", "Pausenmenü", "Tempo der Zeit"},
 }
 
 func (v *view) menu(m *core.Menu) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"sync"
 	"syscall/js"
 
 	"godgame/core"
@@ -10,6 +11,11 @@ import (
 // Browser: touch, and on a computer the keyboard and the mouse.
 
 const canQuit = false
+
+// onlyTouch reports whether this is a phone or tablet, where nobody presses keys.
+var onlyTouch = sync.OnceValue(func() bool {
+	return js.Global().Call("matchMedia", "(pointer: coarse)").Get("matches").Bool()
+})
 
 // keys are the inputs by the name the browser has for a key.
 var keys = map[string]core.Input{

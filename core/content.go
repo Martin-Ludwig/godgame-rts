@@ -130,6 +130,8 @@ const (
 	raidEvery   = 4 * 60 * TicksPerSecond
 	shipSight   = 60 * TicksPerSecond // so long before it lands the god sees a ship
 	firstRobots = 2
+	machines    = 20 // that the great power has, then the war is won
+	peaceTrust  = 12 // machines that left satisfied, then there is peace
 	mostRobots  = 8
 
 	robotTime     = 7 // ticks for a step, twice on rock, three times in mud
@@ -140,6 +142,7 @@ const (
 	oreSmell      = 5
 	mineTime      = 4 * TicksPerSecond
 	lootTime      = 2 * TicksPerSecond
+	campHit       = 4
 	crushTime     = 5 * TicksPerSecond
 	crushHarm     = 30 // a wall wears it down
 	quakeTime     = 2 * TicksPerSecond
@@ -187,11 +190,14 @@ const (
 	newsAwake    = " erweckt einen "
 	newsCrumbled = " ist zerfallen"
 
+	newsCamp = "Sie reißen das Lager nieder!"
+
 	newsShip    = "Ein Schiff der Maschinenmenschen!"
 	newsLanded  = "Die Maschinen landen"
 	newsAground = "Das Schiff ist gestrandet"
 	newsNoBeach = "Das Schiff findet keinen Strand"
-	newsBroken  = "Eine Maschine ist zerstört"
+	newsBroken  = "Maschine zerstört, übrig: "
+	newsTrust   = "Zufrieden abgezogen: "
 	newsOver    = "Der Angriff ist vorbei"
 
 	newsEnd = "Dein Volk ist ausgestorben"
@@ -216,6 +222,13 @@ const (
 	textStore    = ", Vorrat "
 	textRobot    = "Maschine"
 	textShip     = "Schiff der Maschinenmenschen"
+	textOf       = " von "
+	textLeft     = " Maschinen übrig"
+	textWar      = "Großmacht: "
+	textPeace    = "Vertrauen: "
+	textGoal     = "Dein Ziel"
+	textBegin    = "Beginnen"
+	textFreePlay = "Weiter zuschauen"
 	textPace     = "Tempo: "
 )
 
@@ -224,3 +237,18 @@ func (f Force) Next() Force { return (f + 1) % forces }
 
 // Next is what the hand holds after a change.
 func (m Matter) Next() Matter { return (m + 1) % matters }
+
+// GoalLines explain how a world is won and lost.
+var GoalLines = []string{
+	"Bring dein Volk gegen die Maschinenmenschen durch.",
+	"Krieg: Zerstöre alle 20 Maschinen.",
+	"Frieden: Lass 12 Maschinen nur mit Erz abziehen.",
+	"Verloren: Das Lager fällt oder niemand lebt mehr.",
+}
+
+// The end of a story: a heading and what became of it.
+var endings = [...]struct{ heading, text string }{
+	War:   {"Sieg", "Die Großmacht hat keine Maschinen mehr. Ihre Schiffe kommen nie wieder."},
+	Peace: {"Frieden", "Die Maschinenmenschen bitten jetzt um Erz, statt es zu holen. Sie nennen dich beim Namen."},
+	Lost:  {"Verloren", "Dein Volk hat keine Heimat mehr. Die Insel wartet auf ein neues."},
+}

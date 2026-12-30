@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -40,6 +41,8 @@ const (
 // view draws the game. It only reads core.
 type view struct {
 	tiles tiles
+	land  *terrain
+	stand []sprite // everything on the land in this picture
 	pace  core.Pace
 	time  float32     // seconds, for everything that moves
 	other *core.World // behind the title while there is no world yet
@@ -48,7 +51,7 @@ type view struct {
 	flash float32
 }
 
-func newView() *view { return &view{other: core.NewWorld(7)} }
+func newView() *view { return &view{other: core.NewWorld(7), land: newTerrain()} }
 
 func (v *view) draw(g *core.Game, dt time.Duration) {
 	v.time += float32(dt.Seconds())
@@ -70,113 +73,199 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	v.menu(g.Menu)
 }
 
+// sprite is something that stands on the land. What is further down stands in front.
+type sprite struct {
+	x, y   float32 // the middle of its feet
+	cell   int
+	big    bool
+	shadow float32 // its width, 0 for none
+	fruit  int     // on a tree
+	fire   bool
+	alive  bool
+
+	carries, thought, health int // -1 for none
+}
+
+func thing(cell int, x, y, shadow float32) sprite {
+	return sprite{cell: cell, x: x, y: y, shadow: shadow, carries: -1, thought: -1, health: -1}
+}
+
+func (v *view) add(s sprite) { v.stand = append(v.stand, s) }
+
+// feet is where somebody stands on a tile.
+func feet(p core.Place) (x, y float32) {
+	return (float32(p.X) + 0.5) * core.TileSize, (float32(p.Y) + 0.85) * core.TileSize
+}
+
 // world draws the map. Part of the current tick has passed.
 func (v *view) world(w *core.World, part float32) {
-	for y := range core.Height {
-		for x := range core.Width {
-			v.tile(w, core.Place{X: x, Y: y})
-		}
+	v.land.draw(w)
+	if v.pace.Less < 2 {
+		v.waves(w)
 	}
-	home := w.Village.Home
-	v.tiles.draw(cellCamp, float32(home.X*core.TileSize), float32(home.Y*core.TileSize), core.TileSize, rl.White)
+	v.coming(w)
+	v.stand = v.stand[:0]
+	for i := range w.Tiles {
+		v.tile(&w.Tiles[i], core.Place{X: i % core.Width, Y: i / core.Width})
+	}
+	x, y := feet(w.Village.Home)
+	camp := thing(bigCamp, x, y+4, 64)
+	camp.big, camp.alive = true, true
+	v.add(camp)
 	v.golems(w, part)
 	v.people(w, part)
 	v.raid(w, part)
+	slices.SortStableFunc(v.stand, func(a, b sprite) int { return cmp.Compare(a.y, b.y) })
+	for _, s := range v.stand {
+		if s.shadow > 0 {
+			v.tiles.draw(cellShadow, s.x-s.shadow/2, s.y-s.shadow/2-2, s.shadow, rl.White)
+		}
+	}
+	for _, s := range v.stand {
+		v.sprite(s)
+	}
+	v.magic(w)
+	for _, s := range v.stand { // nothing hides what somebody thinks
+		if s.thought >= 0 {
+			v.tiles.draw(s.thought, s.x-12, s.y-56, 24, rl.White)
+		}
+		if s.health >= 0 {
+			health(s.x-16, s.y-30, s.health)
+		}
+	}
 	if v.pace.Less < 1 {
 		v.clouds(w.Wind)
 	}
 }
 
-func (v *view) tile(w *core.World, p core.Place) {
+func (v *view) sprite(s sprite) {
 	const size = core.TileSize
-	t, x, y := w.At(p), float32(p.X*size), float32(p.Y*size)
-	step := 0
-	if v.pace.Less < 2 {
-		step = int(v.time*2+float32(p.X*3+p.Y*5)*0.37) % 2
-	}
-	switch t.Ground {
-	case core.Sea:
-		v.tiles.draw(cellSea+step, x, y, size, rl.White)
-	case core.Sand:
-		v.tiles.draw(cellSand, x, y, size, rl.White)
-	case core.Meadow:
-		if t.Damp() {
-			v.tiles.draw(cellMeadow, x, y, size, rl.White)
-		} else {
-			v.tiles.draw(cellDry, x, y, size, rl.White)
+	if s.big {
+		tint := rl.White
+		if s.cell <= bigFir && v.hides(s) {
+			tint.A = 130
 		}
-	case core.Rock:
-		v.tiles.draw(cellRock, x, y, size, rl.White)
+		v.tiles.big(s.cell, s.x, s.y, tint)
+	} else if s.cell >= 0 {
+		v.tiles.draw(s.cell, s.x-size/2, s.y-size+2, size, rl.White)
 	}
-	if t.Ground != core.Sea && t.Wet > 45 { // the wetter, the darker
-		rl.DrawRectangleRec(rl.Rectangle{X: x, Y: y, Width: size, Height: size}, rl.Color{R: 20, G: 60, B: 130, A: uint8(t.Wet - 45)})
+	if s.fruit > 0 {
+		v.tiles.draw(cellFruit+min(s.fruit, 2)-1, s.x-16, s.y-46, size, rl.White)
 	}
-	if t.Puddle() && t.Thing == core.NoThing {
-		v.tiles.draw(cellPuddle, x, y, size, rl.White)
+	if s.carries >= 0 {
+		v.tiles.draw(s.carries, s.x-4, s.y-20, size/2, rl.White)
 	}
-	if t.Plant != core.NoPlant {
-		v.tiles.draw(cellSeed+int(t.Plant-core.SeedPlant), x, y, size, rl.White)
+	if s.fire {
+		flame := cellFire + int(v.time*6+s.x)%2
+		if s.big {
+			v.tiles.draw(flame, s.x-24, s.y-46, 48, rl.White)
+		} else {
+			v.tiles.draw(flame, s.x-size/2, s.y-size+4, size, rl.White)
+		}
 	}
-	if t.Thing != core.NoThing {
-		v.tiles.draw(thingCells[t.Thing], x, y, size, rl.White)
+}
+
+// hides tells whether somebody is behind a tree.
+func (v *view) hides(tree sprite) bool {
+	return slices.ContainsFunc(v.stand, func(s sprite) bool {
+		return s.alive && s.y < tree.y && s.y > tree.y-46 && s.x > tree.x-24 && s.x < tree.x+24
+	})
+}
+
+// tile adds what grows, lies and burns on it. Plants do not stand in rows.
+func (v *view) tile(t *core.Tile, p core.Place) {
+	x, y := feet(p)
+	aside, down := x+10*hash(p.X, p.Y, 21)-5, y+10*hash(p.X, p.Y, 22)-6
+	s := thing(-1, aside, down, 0)
+	switch t.Plant {
+	case core.SeedPlant:
+		s.cell = cellSeed
+	case core.Sprout:
+		s.cell, s.shadow = cellSprout, 20
+	case core.Tree:
+		s.cell, s.big, s.shadow, s.fruit = bigTree+int(3*hash(p.X, p.Y, 23))%3, true, 44, t.Fruit
 	}
-	if t.Fruit > 0 {
-		v.tiles.draw(cellFruit+min(t.Fruit, 2)-1, x, y, size, rl.White)
+	s.fire = t.Fire > 0
+	if s.cell >= 0 || s.fire {
+		v.add(s)
 	}
-	if !w.Village.Knows(p) { // the god sees everything, the people do not
-		rl.DrawRectangleRec(rl.Rectangle{X: x, Y: y, Width: size, Height: size}, rl.Fade(ink, 0.35))
+	switch t.Thing {
+	case core.NoThing:
+	case core.SpringThing:
+		v.add(thing(cellSpring, x, y, 0))
+	default:
+		if t.Ground == core.Rock { // it lay there before anybody came
+			x, y = aside, down+3
+		}
+		v.add(thing(thingCells[t.Thing], x, y, 34))
 	}
-	if t.Fire > 0 {
-		v.tiles.draw(cellFire+int(v.time*6+float32(p.X+p.Y))%2, x, y, size, rl.White)
+}
+
+// waves are glints that come and go on the sea.
+func (v *view) waves(w *core.World) {
+	for i := range w.Tiles {
+		x, y := i%core.Width, i/core.Width
+		if w.Tiles[i].Ground != core.Sea {
+			continue
+		}
+		turn := v.time*0.25 + hash(x, y, 31)
+		round := int(turn)
+		if hash(x, y, 32+round) > 0.6 {
+			continue
+		}
+		strength := float32(math.Sin(float64(turn-float32(round)) * math.Pi))
+		px := float32(x*core.TileSize) + 20*hash(x, y, 50+round) + 6*(turn-float32(round))
+		py := float32(y*core.TileSize) + 4 + 22*hash(x, y, 70+round)
+		glint := rl.Fade(surf, 0.45*strength)
+		rl.DrawRectangleRec(rl.Rectangle{X: px, Y: py, Width: 8, Height: 2}, glint)
+		rl.DrawRectangleRec(rl.Rectangle{X: px + 6, Y: py + 2, Width: 6, Height: 2}, glint)
 	}
 }
 
 // people walk smoothly between the tiles. Above them stands what they are after.
 func (v *view) people(w *core.World, part float32) {
-	const size = core.TileSize
 	for _, p := range w.Village.People {
 		x, y, step := v.between(p.From, p.At, p.Step, p.Long, part)
-		x += float32(p.ID*7%13) - 6 // side by side on the same tile
-		y += float32(p.ID*5%9) - 6
+		s := thing(cellPerson+step, x+float32(p.ID*7%13)-6, y+float32(p.ID*5%9)-6, 26) // side by side on the same tile
+		s.alive = true
 		if p.Child() {
-			v.tiles.draw(cellChild+step, x, y, size, rl.White)
-		} else {
-			v.tiles.draw(cellPerson+step, x, y, size, rl.White)
+			s.cell, s.shadow = cellChild+step, 20
 		}
 		if p.Fruit {
-			v.tiles.draw(cellFruit, x+8, y+6, size/2, rl.White)
+			s.carries = cellFruit
 		}
-		thought := -1
-		switch {
-		case p.Goal == core.Flee:
-			thought = cellFlee
-		case p.Goal == core.Drink:
-			thought = cellThirst
-		case p.Goal == core.Eat:
-			thought = cellHunger
-		case p.Goal == core.Look:
-			thought = cellLook
-		}
-		if thought >= 0 {
-			v.tiles.draw(thought, x+4, y-20, 24, rl.White)
+		switch p.Goal {
+		case core.Flee:
+			s.thought = cellFlee
+		case core.Drink:
+			s.thought = cellThirst
+		case core.Eat:
+			s.thought = cellHunger
+		case core.Look:
+			s.thought = cellLook
 		}
 		if p.Health < 90 {
-			health(x, y, p.Health)
+			s.health = p.Health
 		}
+		v.add(s)
 	}
 }
 
-// golems draws them and the magic around the matter that is about to become one.
 func (v *view) golems(w *core.World, part float32) {
-	const size = core.TileSize
 	for _, g := range w.Village.Golems {
 		x, y, foot := v.between(g.From, g.At, g.Step, g.Long, part)
-		x += float32(g.ID*5%9) - 4
-		v.tiles.draw(cellStoneGolem+2*int(g.Clay)+foot, x, y-4, size, rl.White)
+		s := thing(cellStoneGolem+2*int(g.Clay)+foot, x+float32(g.ID*5%9)-4, y, 36)
+		s.alive = true
 		if g.Health < 100 {
-			health(x, y-2, g.Health)
+			s.health = g.Health
 		}
+		v.add(s)
 	}
+}
+
+// magic glows around the matter that is about to become a golem.
+func (v *view) magic(w *core.World) {
+	const size = core.TileSize
 	for _, p := range w.Village.People {
 		if p.Goal != core.Shape || p.Work == 0 {
 			continue
@@ -192,42 +281,55 @@ func (v *view) golems(w *core.World, part float32) {
 	}
 }
 
-// between is where somebody is in the middle of a step, in pixels, and which foot is in front.
+// between is where the feet of somebody are in the middle of a step, and which one is in front.
 func (v *view) between(from, at core.Place, step, long int, part float32) (x, y float32, foot int) {
-	x, y = float32(at.X), float32(at.Y)
+	x, y = feet(at)
 	if from != at && long > 0 {
 		left := max(float32(step)+1-part, 0) / float32(long)
-		x += float32(from.X-at.X) * left
-		y += float32(from.Y-at.Y) * left
+		x += float32((from.X-at.X)*core.TileSize) * left
+		y += float32((from.Y-at.Y)*core.TileSize) * left
 		foot = int(v.time*6) % 2
 	}
-	return x * core.TileSize, y * core.TileSize, foot
+	return x, y, foot
 }
 
-// raid draws the ship and the machines.
+// raid adds the ship and the machines.
 func (v *view) raid(w *core.World, part float32) {
-	const size = core.TileSize
 	r := &w.Raid
 	if r.Ship == nil {
 		return
 	}
-	x, y := float32(r.Ship.X*size), float32(r.Ship.Y*size)
-	if _, coming := r.Coming(w.Tick); coming { // a frame that nobody overlooks
-		rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 4, Y: y - 4, Width: size + 8, Height: size + 8}, 3, rl.Fade(alarm, 0.5+0.5*float32(math.Sin(float64(v.time)*5))))
-	}
-	v.tiles.draw(cellShip, x, y, size, rl.White)
+	x, y := feet(*r.Ship)
+	ship := thing(bigShip, x, y+4+2*float32(math.Sin(float64(v.time)*2)), 0)
+	ship.big = true
+	v.add(ship)
 	for _, m := range r.Robots {
 		x, y, foot := v.between(m.From, m.At, m.Step, m.Long, part)
-		x += float32(m.ID*5%11) - 5
-		y += float32(m.ID*7%9) - 6
-		v.tiles.draw(cellRobot+foot, x, y, size, rl.White)
+		s := thing(cellRobot+foot, x+float32(m.ID*5%11)-5, y+float32(m.ID*7%9)-6, 34)
+		s.alive, s.health = true, m.Health
 		if m.Ore > 0 {
-			v.tiles.draw(cellOre, x+10, y+8, size/2, rl.White)
+			s.carries = cellOre
 		} else if m.Fruit > 0 {
-			v.tiles.draw(cellFruit, x+10, y+8, size/2, rl.White)
+			s.carries = cellFruit
 		}
-		health(x, y, m.Health)
+		v.add(s)
 	}
+}
+
+// coming draws rings around a ship in sight that nobody overlooks.
+func (v *view) coming(w *core.World) {
+	if _, coming := w.Raid.Coming(w.Tick); !coming || w.Raid.Ship == nil {
+		return
+	}
+	x, y := feet(*w.Raid.Ship)
+	for i := range 2 {
+		part := float32(math.Mod(float64(v.time)*0.7+float64(i)*0.5, 1))
+		ring(x, y-8, 22+30*part, 3, rl.Fade(alarm, 1-part))
+	}
+}
+
+func ring(x, y, radius, thick float32, c rl.Color) {
+	rl.DrawRing(rl.Vector2{X: x, Y: y}, radius-thick, radius, 0, 360, 32, c)
 }
 
 // health is a bar above a head.
@@ -255,19 +357,20 @@ func (v *view) clouds(wind core.Wind) {
 }
 
 func (v *view) cursor(p *core.Play, dt float32) {
-	const size = core.TileSize
-	x, y := float32(p.Cursor.X*size), float32(p.Cursor.Y*size)
+	middle := func(p core.Place) (x, y float32) {
+		return (float32(p.X) + 0.5) * core.TileSize, (float32(p.Y) + 0.5) * core.TileSize
+	}
 	if v.deed != p.Deed.No {
 		v.deed, v.flash = p.Deed.No, 0.35
 	}
 	if v.flash > 0 && v.pace.Less < 2 {
 		v.flash -= dt
-		grow := (0.35 - v.flash) * 90
-		at := rl.Rectangle{X: float32(p.Deed.At.X*size) - grow, Y: float32(p.Deed.At.Y*size) - grow, Width: size + 2*grow, Height: size + 2*grow}
-		rl.DrawRectangleLinesEx(at, 3, rl.Fade(gold, max(v.flash/0.35, 0)))
+		x, y := middle(p.Deed.At)
+		ring(x, y, 18+(0.35-v.flash)*90, 4, rl.Fade(gold, max(v.flash/0.35, 0)))
 	}
-	rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 3, Y: y - 3, Width: size + 6, Height: size + 6}, 5, ink)
-	rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 2, Y: y - 2, Width: size + 4, Height: size + 4}, 3, ivory)
+	x, y := middle(p.Cursor)
+	ring(x, y, 21, 6, ink)
+	ring(x, y, 20, 3, ivory)
 }
 
 // bar shows both hands with what they hold and says what is at the cursor.
@@ -378,8 +481,24 @@ func (v *view) heading(g *core.Game) {
 			text(c.does, 250, y+2, small, ivory)
 			y += 37
 		}
-	default:
-		centered(g.Heading(), middle, 70, huge, gold)
+	case core.PauseScreen:
+		centered(g.Heading(), middle, 40, huge, gold)
+		for i, line := range g.Play.World.Progress() {
+			centered(line, middle, int32(130+i*30), small, ivory)
+		}
+	case core.GoalScreen:
+		centered(g.Heading(), middle, 50, huge, gold)
+		for i, line := range core.GoalLines {
+			centered(line, middle, int32(150+i*40), small, ivory)
+		}
+	case core.EndScreen:
+		centered(g.Heading(), middle, 40, huge, gold)
+		story, numbers := g.Ending()
+		lines := wrap(story, small, 560)
+		for i, line := range lines {
+			centered(line, middle, int32(116+i*28), small, ivory)
+		}
+		centered(numbers, middle, int32(126+len(lines)*28), small, faint)
 	}
 }
 

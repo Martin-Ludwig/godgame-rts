@@ -42,7 +42,7 @@ func decode(data []byte) (*Play, error) {
 	if s.Format < 1 || s.Format > saveFormat {
 		return nil, fmt.Errorf("unknown format %d", s.Format)
 	}
-	if s.World == nil || !s.Cursor.inside() || s.Force < 0 || s.Force >= forces || s.Matter < 0 || s.Matter >= matters || s.World.Wind > North {
+	if s.World == nil || !s.Cursor.inside() || s.Force < 0 || s.Force >= forces || s.Matter < 0 || s.Matter >= matters || s.World.Wind > North || s.World.Outcome > Lost {
 		return nil, errors.New("damaged")
 	}
 	if s.Format == 1 {

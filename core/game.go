@@ -23,6 +23,8 @@ const (
 	PauseScreen
 	SureScreen     // asks before a new world replaces the old one
 	ControlsScreen // explains the buttons
+	GoalScreen     // before a new world
+	EndScreen      // the story is over
 )
 
 // Play is the world and what the player holds.
@@ -108,7 +110,13 @@ func (g *Game) Update(in Input, dt time.Duration) {
 		g.openPause()
 		return
 	}
+	before := g.Play.World.Outcome
 	g.Play.update(in, dt)
+	if g.Play.World.Outcome != before {
+		g.Save()
+		g.openEnd()
+		return
+	}
 	if g.Play.unsaved += dt; g.Play.unsaved >= saveEvery {
 		g.Save()
 	}
@@ -165,13 +173,36 @@ func (g *Game) renew() {
 
 func (g *Game) show(s Screen, m *Menu) { g.Screen, g.Menu = s, m }
 
-func (g *Game) resume() { g.show(PlayScreen, nil) }
+func (g *Game) resume() {
+	if g.Play.World.Outcome == Lost {
+		g.openEnd()
+		return
+	}
+	g.show(PlayScreen, nil)
+}
+
+// openEnd tells how the story ended. Whoever has won may go on watching.
+func (g *Game) openEnd() {
+	buttons := []Button{{Label: textNew, do: g.start}, {Label: textMain, do: g.openTitle}}
+	if g.Play.World.Outcome != Lost {
+		buttons = append([]Button{{Label: textFreePlay, do: g.resume}}, buttons...)
+	}
+	g.show(EndScreen, newMenu(menuBottom, nil, buttons...))
+}
+
+// Ending describes the end of the story in a sentence and in numbers.
+func (g *Game) Ending() (text, numbers string) {
+	w := g.Play.World
+	numbers = strconv.Itoa(w.Tick/TicksPerSecond/60) + " Minuten, " + strconv.Itoa(len(w.Village.People)) + " Leute, " +
+		strconv.Itoa(len(w.Village.Golems)) + " Golems"
+	return endings[w.Outcome].text, numbers
+}
 
 func (g *Game) start() {
 	g.Play = &Play{Speed: 1, World: NewWorld(g.options.Seed()), Cursor: Place{Width / 2, Height / 2}}
 	g.Play.say(sayStart)
 	g.Save()
-	g.resume()
+	g.show(GoalScreen, newMenu(menuBottom, g.resume, Button{Label: textBegin, do: g.resume}))
 }
 
 func (g *Game) askNew() {
@@ -206,7 +237,10 @@ func (g *Game) openControls() {
 
 // Heading is what stands above a menu.
 func (g *Game) Heading() string {
-	return [...]string{Title, "", textPaused, textSure, textControls}[g.Screen]
+	if g.Screen == EndScreen {
+		return endings[g.Play.World.Outcome].heading
+	}
+	return [...]string{Title, "", textPaused, textSure, textControls, textGoal}[g.Screen]
 }
 
 func (p *Play) update(in Input, dt time.Duration) {

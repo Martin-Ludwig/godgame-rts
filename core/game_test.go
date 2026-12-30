@@ -28,6 +28,12 @@ func open(m *memory) *Game {
 	return NewGame(Options{CanQuit: true, Store: m, Seed: func() uint64 { return 3 }})
 }
 
+// begin starts a new world from the title and reads what the goal is.
+func begin(g *Game) {
+	g.Update(Input{Confirm: true}, frame)
+	g.Update(Input{Confirm: true}, frame)
+}
+
 func labels(g *Game) string {
 	var all []string
 	for _, b := range g.Menu.Buttons {
@@ -62,7 +68,7 @@ func TestVersionIsSemVer(t *testing.T) {
 func TestOnlyButtonsFromTitleToWorldAndBack(t *testing.T) {
 	m := &memory{}
 	g := open(m)
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	if g.Screen != PlayScreen {
 		t.Fatalf("A on the title leads to screen %d", g.Screen)
 	}
@@ -96,7 +102,7 @@ func TestOnlyButtonsFromTitleToWorldAndBack(t *testing.T) {
 func TestReload(t *testing.T) {
 	m := &memory{}
 	g := open(m)
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	g.Update(Input{NextForce: true, NextMatter: true, Right: true}, frame)
 	for range 300 {
 		g.Update(Input{Force: true}, frame)
@@ -118,7 +124,7 @@ func TestReload(t *testing.T) {
 func TestNewWorldAsksFirst(t *testing.T) {
 	m := &memory{}
 	g := open(m)
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	g.Update(Input{Confirm: true}, frame)
 	g.Save()
 	g = open(m)
@@ -152,7 +158,7 @@ func TestSaveFailureIsShown(t *testing.T) {
 func TestUpdateButton(t *testing.T) {
 	m, ready, renewed := &memory{}, false, 0
 	g := NewGame(Options{Store: m, Seed: func() uint64 { return 1 }, Newer: func() bool { return ready }, Renew: func() { renewed++ }})
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	ready = true
 	for range 100 {
 		g.Update(Input{}, frame)
@@ -213,7 +219,7 @@ func TestMenus(t *testing.T) {
 
 func TestTouch(t *testing.T) {
 	g := open(&memory{})
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	at := Point{5*TileSize + 3, 7*TileSize + 30}
 	g.Update(Input{Tap: &at, Touch: &at}, frame)
 	if g.Play.Cursor != (Place{5, 7}) || g.Play.Deed.No != 0 {
@@ -238,7 +244,7 @@ func TestTouch(t *testing.T) {
 
 func TestHeldDirection(t *testing.T) {
 	g := open(&memory{})
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	g.Update(Input{Right: true, Held: Pad{Right: true}}, frame)
 	if x := g.Play.Cursor.X; x != Width/2+1 {
 		t.Errorf("one press moves to %d", x)
@@ -296,7 +302,7 @@ func TestOldSave(t *testing.T) {
 
 func TestPaceOfTime(t *testing.T) {
 	g := open(&memory{})
-	g.Update(Input{Confirm: true}, frame)
+	begin(g)
 	ticks := func() int {
 		before := g.Play.World.Tick
 		for range 60 {
@@ -317,5 +323,41 @@ func TestPaceOfTime(t *testing.T) {
 	g.Update(Input{}, 200*time.Millisecond)
 	if g.Play.Speed != 1 {
 		t.Error("a ship comes and the time still runs fast")
+	}
+}
+
+func TestEndings(t *testing.T) {
+	for _, c := range []struct {
+		change  func(w *World)
+		heading string
+		labels  string
+	}{
+		{func(w *World) { w.Raid.Broken = machines }, "Sieg", "Weiter zuschauen,Neue Welt,Hauptmenü"},
+		{func(w *World) { w.Raid.Trust = peaceTrust }, "Frieden", "Weiter zuschauen,Neue Welt,Hauptmenü"},
+		{func(w *World) { w.Village.People = nil }, "Verloren", "Neue Welt,Hauptmenü"},
+	} {
+		m := &memory{}
+		g := open(m)
+		begin(g)
+		c.change(g.Play.World)
+		ship := Place{0, 0}
+		g.Play.World.At(ship).Ground = Sea
+		g.Play.World.Raid.Ship, g.Play.World.Raid.Landed = &ship, true
+		g.Update(Input{}, 200*time.Millisecond)
+		if g.Screen != EndScreen || g.Heading() != c.heading || labels(g) != c.labels {
+			t.Fatalf("screen %d, %s, %s", g.Screen, g.Heading(), labels(g))
+		}
+		g = open(m) // it is still over after a restart
+		g.Update(Input{Confirm: true}, frame)
+		if lost := c.heading == "Verloren"; lost != (g.Screen == EndScreen) || !lost && g.Screen != PlayScreen {
+			t.Errorf("%s: after a restart screen %d", c.heading, g.Screen)
+		}
+		if g.Screen == PlayScreen {
+			g.Play.World.Raid.Lands = 0
+			g.Update(Input{}, 200*time.Millisecond)
+			if g.Screen != PlayScreen || g.Play.World.Raid.Ship != nil {
+				t.Errorf("%s: the ships go on", c.heading)
+			}
+		}
 	}
 }

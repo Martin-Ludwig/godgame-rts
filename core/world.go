@@ -84,6 +84,8 @@ type World struct {
 	Village  Village              `json:"village"`
 	Raid     Raid                 `json:"raid"`
 
+	Outcome Outcome `json:"outcome,omitempty"`
+
 	news []string // what happened, until somebody reads it
 }
 

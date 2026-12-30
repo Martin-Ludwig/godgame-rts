@@ -66,6 +66,9 @@ func raid(seed uint64, count int, act func(*World, int)) (people, store, seconds
 	for s := range 400 {
 		act(w, s)
 		pass(w, 1)
+		if w.Outcome == Lost {
+			return 0, 0, s - 60
+		}
 		if w.Raid.Lands > w.Tick+shipSight {
 			return len(w.Village.People), w.Village.Store, s - 60
 		}

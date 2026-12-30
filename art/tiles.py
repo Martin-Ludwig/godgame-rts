@@ -1,58 +1,22 @@
 """Paints all pictures of the game: assets/tiles.png and the icons of the web version.
 Run from anywhere: python3 art/tiles.py
 
-A cell is 16x16, the game shows it twice as large. The order is that of the constants in
-pictures.go. Everything is painted by rules with a fixed seed, so it always looks the same.
+A cell is 16x16, the game shows it twice as large. Below the row of cells lies one of large
+pictures, 32x28 each, for what is higher than a tile. The order of both is that of the
+constants in pictures.go. The land itself is painted by the game, see terrain.go. Everything is painted by rules with a fixed seed, so it always looks the same.
 """
 import os, random
 from PIL import Image, ImageDraw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 N = 16
+W, H = 32, 28
 INK = (24, 20, 37)
 
 
 def cell(ground=(0, 0, 0, 0)):
     im = Image.new('RGBA', (N, N), ground)
     return im, ImageDraw.Draw(im)
-
-
-def speckled(ground, dots, count, seed):
-    im, d = cell(ground)
-    rnd = random.Random(seed)
-    for _ in range(count):
-        x, y = rnd.randrange(N), rnd.randrange(N)
-        d.point((x, y), rnd.choice(dots))
-    return im
-
-
-def sea(phase):
-    im, d = cell((44, 92, 158))
-    for x, y in ((1, 3), (9, 6), (4, 11), (11, 14)):
-        x = (x + phase * 2) % 12
-        d.line((x, y, x + 3, y), (86, 142, 200))
-        d.point((x + 1, y - 1), (120, 176, 220))
-    return im
-
-
-def meadow(ground, blade, light, seed):
-    im = speckled(ground, [blade], 14, seed)
-    d = ImageDraw.Draw(im)
-    rnd = random.Random(seed + 1)
-    for _ in range(5):
-        x, y = rnd.randrange(1, 15), rnd.randrange(2, 15)
-        d.line((x, y, x, y - 1), light)
-    return im
-
-
-def rock():
-    im = speckled((112, 112, 126), [(94, 94, 110), (134, 134, 148)], 26, 5)
-    d = ImageDraw.Draw(im)
-    d.polygon([(2, 12), (6, 3), (10, 12)], (140, 140, 154), None)
-    d.polygon([(6, 3), (10, 12), (7, 12)], (90, 88, 106))
-    d.polygon([(8, 14), (12, 7), (15, 14)], (132, 132, 146))
-    d.polygon([(12, 7), (15, 14), (12, 14)], (84, 82, 100))
-    return im
 
 
 def seed():
@@ -67,15 +31,6 @@ def sprout():
     d.line((8, 14, 8, 8), (46, 92, 44), 2)
     d.ellipse((2, 5, 8, 9), (150, 214, 84), INK)
     d.ellipse((8, 3, 14, 8), (176, 230, 104), INK)
-    return im
-
-
-def tree():
-    im, d = cell()
-    d.rectangle((6, 10, 9, 15), (112, 70, 44), INK)
-    d.ellipse((1, 0, 14, 12), (40, 104, 62), INK)
-    d.ellipse((3, 1, 10, 7), (66, 142, 74))
-    d.point([(5, 3), (7, 2), (11, 8), (4, 8), (8, 9)], (112, 186, 92))
     return im
 
 
@@ -144,19 +99,11 @@ def spring():
     return im
 
 
-def puddle():
-    im, d = cell()
-    d.ellipse((2, 6, 11, 13), (72, 134, 206))
-    d.ellipse((7, 4, 14, 10), (72, 134, 206))
-    d.line((5, 9, 8, 9), (170, 210, 246))
-    return im
-
-
 def fruit(places):
     im, d = cell()
     for x, y in places:
-        d.rectangle((x, y, x + 2, y + 2), (232, 66, 62), INK)
-        d.point((x + 1, y + 1), (255, 168, 120))
+        d.ellipse((x - 1, y - 1, x + 3, y + 3), (232, 66, 62), INK)
+        d.point((x + 1, y), (255, 190, 140))
     return im
 
 
@@ -170,14 +117,6 @@ def person(step, small=False):
     d.line((6, 11, 10, 11), (52, 190, 178))
     d.ellipse((5, top - 1, 11, top + 5), (236, 190, 146), INK)
     d.line((6, top, 10, top), (92, 56, 44), 2)
-    return im
-
-
-def camp():
-    im, d = cell()
-    d.polygon([(8, 1), (1, 14), (15, 14)], (222, 156, 62), INK)
-    d.polygon([(8, 5), (5, 14), (11, 14)], (92, 56, 44))
-    d.line((4, 9, 12, 9), (52, 190, 178))
     return im
 
 
@@ -197,15 +136,6 @@ def sign(kind):
     elif kind == 'flee':
         d.rectangle((7, 2, 8, 7), (204, 40, 40))
         d.rectangle((7, 9, 8, 10), (204, 40, 40))
-    return im
-
-
-def ship():
-    im, d = cell()
-    d.polygon([(0, 9), (15, 9), (13, 14), (3, 14)], (112, 118, 134), INK)
-    d.rectangle((4, 5, 10, 9), (150, 156, 172), INK)
-    d.rectangle((6, 1, 8, 5), (242, 122, 38), INK)
-    d.point([(5, 7), (7, 7), (9, 7)], (255, 214, 120))
     return im
 
 
@@ -235,21 +165,95 @@ def golem(step, body, light, dark, eyes):
     return im
 
 
+def shadow():
+    im, d = cell()
+    d.ellipse((1, 5, 14, 11), INK + (56,))
+    d.ellipse((3, 6, 12, 10), INK + (96,))
+    return im
+
+
+def large():
+    im = Image.new('RGBA', (W, H))
+    return im, ImageDraw.Draw(im)
+
+
+def tree(kind):
+    """A round crown out of balls of leaves, light at the upper left."""
+    im, d = large()
+    rnd = random.Random(kind)
+    d.polygon([(14, 17), (18, 17), (18, 25), (20, 27), (12, 27), (14, 25)], (112, 70, 44), INK)
+    d.line((15, 19, 15, 25), (150, 98, 62))
+    balls = [(16, 8, 7), (10, 12, 6), (22, 12, 6), (16, 14, 7)] if kind == 1 else [(14, 7, 6), (20, 9, 6), (11, 13, 6), (19, 15, 6), (24, 14, 4)]
+    for x, y, r in balls:
+        d.ellipse((x - r - 1, y - r - 1, x + r + 1, y + r + 1), INK)
+    for x, y, r in balls:
+        d.ellipse((x - r, y - r, x + r, y + r), (36, 94, 58))
+    for x, y, r in balls:
+        d.ellipse((x - r, y - r, x + r - 3, y + r - 4), (58, 132, 70))
+    for x, y, r in balls:
+        d.ellipse((x - r + 1, y - r, x + r - 6, y - 1), (96, 170, 82))
+        for _ in range(4):
+            d.point((x + rnd.randint(-r + 2, r - 3), y + rnd.randint(-r + 2, r - 3)), (146, 206, 102))
+    return im
+
+
+def fir():
+    im, d = large()
+    d.rectangle((14, 22, 17, 27), (96, 60, 42), INK)
+    for top, low, half in ((12, 24, 9), (6, 18, 7), (0, 11, 5)):
+        d.polygon([(16, top), (16 + half, low), (16 - half, low)], (32, 84, 66), INK)
+        d.polygon([(15, top + 2), (16, low - 2), (17 - half, low - 1)], (58, 126, 84))
+    return im
+
+
+def tent(d, x, y, half, high):
+    d.polygon([(x, y - high), (x - half, y), (x + half, y)], (190, 124, 52), INK)
+    d.polygon([(x, y - high + 1), (x - half + 1, y - 1), (x - 1, y - 1)], (232, 172, 78))
+    d.line((x - half * 5 // 8, y - high * 3 // 8, x + half * 5 // 8, y - high * 3 // 8), (52, 190, 178))
+    d.polygon([(x, y - high * 5 // 8), (x - half // 3, y), (x + half // 3, y)], (92, 56, 44))
+    d.line((x, y - high, x, y - high - 2), INK)
+
+
+def camp():
+    im, d = large()
+    tent(d, 8, 19, 7, 13)
+    tent(d, 25, 18, 6, 11)
+    tent(d, 17, 26, 9, 17)
+    return im
+
+
+def ship():
+    im, d = large()
+    d.polygon([(1, 17), (30, 15), (27, 25), (5, 25)], (112, 118, 134), INK)
+    d.line((3, 18, 28, 16), (176, 182, 198))
+    d.line((5, 23, 27, 23), (242, 122, 38))
+    d.rectangle((8, 9, 21, 16), (150, 156, 172), INK)
+    d.line((9, 10, 20, 10), (198, 204, 218))
+    for x in (10, 14, 18):
+        d.rectangle((x, 12, x + 1, 13), (255, 214, 120))
+    d.rectangle((12, 1, 16, 9), (242, 122, 38), INK)
+    d.line((13, 2, 13, 8), (255, 172, 96))
+    d.rectangle((23, 11, 25, 15), (84, 90, 108), INK)
+    return im
+
+
 STONE = ((150, 150, 164), (210, 210, 222), (112, 112, 126), (84, 240, 226))
 IRON = ((186, 116, 58), (250, 190, 110), (128, 78, 48), (84, 240, 226))
 
-CELLS = [sea(0), sea(1), speckled((222, 196, 134), [(202, 172, 110), (238, 218, 164)], 24, 2),
-         meadow((152, 158, 84), (134, 138, 70), (186, 186, 108), 3), meadow((92, 150, 74), (76, 130, 64), (134, 190, 92), 3),
-         rock(), seed(), sprout(), tree(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
-         spring(), puddle(), fruit([(4, 7)]), fruit([(4, 7), (9, 3)]), person(0), person(1), person(0, True), person(1, True), camp(),
+CELLS = [seed(), sprout(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
+         spring(), fruit([(4, 7)]), fruit([(4, 7), (10, 3)]), person(0), person(1), person(0, True), person(1, True),
          sign('water'), sign('fruit'), sign('look'), sign('flee'),
-         ship(), robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON)]
+         robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON), shadow()]
+
+BIG = [tree(1), tree(2), fir(), camp(), ship()]
 
 
 def paint():
-    sheet = Image.new('RGBA', (N * len(CELLS), N))
+    sheet = Image.new('RGBA', (N * len(CELLS), N + H))
     for i, c in enumerate(CELLS):
         sheet.paste(c, (i * N, 0))
+    for i, c in enumerate(BIG):
+        sheet.paste(c, (i * W, N))
     sheet.save(os.path.join(ROOT, 'assets', 'tiles.png'), optimize=True)
 
 

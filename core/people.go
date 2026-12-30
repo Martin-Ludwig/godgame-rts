@@ -75,6 +75,7 @@ type Village struct {
 	Store  int                 `json:"store"` // fruit
 	Golems []Golem             `json:"golems,omitempty"`
 	Shaped int                 `json:"shaped,omitempty"` // golems there have ever been
+	Harm   int                 `json:"harm,omitempty"`   // of the camp, at full it is gone
 	Born   int                 `json:"born"`             // how many there have ever been
 	Mind   [Height * Width]int `json:"mind"`
 }

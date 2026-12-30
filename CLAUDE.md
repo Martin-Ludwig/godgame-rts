@@ -20,11 +20,13 @@ Talk to him in German, explain concepts, he likes to learn. The game speaks Germ
 - The world is deterministic: chance comes from `World.chance`, never from a random source, so a saved world goes on as it would have.
 - The people (`core/people.go`) decide by themselves and only know what they have seen (`Village.Mind`). Never add an order: the god changes the world, and `World.sign` tells who sees a deed. After a change to needs or growth run `go test ./core -run HelpMatters -balance -v`: alone the village shrinks slowly, with a helping god it grows.
 - The machine people (`core/raid.go`) come by ship. After a change to fights run `go test ./core -run Raids -v`: it compares ways to help with doing nothing, and with four machines every one of them has to be worth it.
+- A story ends (`World.judge`): war (20 machines destroyed), peace (12 machines left with nothing but ore) or lost (nobody lives, or the camp is torn down). `go test ./core -run Stories -balance -v` plays all three: doing nothing has to lose.
 - The people shape golems (`core/golem.go`) only out of matter that the god puts beside the camp, so none may lie there from the start.
 - Everything can be played with buttons alone, on the web also by touch. A confirms, B goes back, Start pauses. Touch targets are at least 72 px high, letters at least 20 px.
 - Pictures of buttons (`padKey`) appear only with the tag `rg35`.
 - 60 pictures a second. New effects ask `view.pace.Less` whether they may run.
 - Only OpenGL ES 2.0: no shaders for desktop GL, pictures in few textures.
+- Nobody should see the tiles. `terrain.go` paints the land pixel by pixel out of the heights of the tiles, only where something changed; what stands on it is a `sprite` in `draw.go`, sorted by its feet. The middle of a tile must still look like what it is (`terrain_test.go`).
 - Pictures are painted by `art/tiles.py` (cells in the order of `pictures.go`) and `art/keys.py`. Never edit PNG files by hand. In the browser they arrive after the start, so everything needs a plain color until then.
 - A saved game is never lost: whoever changes its shape so that old versions cannot read it raises `saveFormat` and teaches `decode` the old one. The key `godgame.save` and the cache name `godgame-files` stay: other games share the same web address.
 - The update button is the only thing that takes over a new version (`web/sw.js`, `web/index.html`, `core/game.go`).

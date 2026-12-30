@@ -14,6 +14,9 @@ halten sie auf, Erz lockt sie an, und wer genug geladen hat, zieht ab.
 Legst du Stein oder Erz höchstens drei Felder vom Lager ab, formt dein Volk daraus einen Golem.
 Das kostet drei Früchte aus dem Vorrat, und je drei Erwachsene halten einen Golem wach.
 
+Du gewinnst im Krieg, wenn 20 Maschinen zerstört sind, oder im Frieden, wenn 12 Maschinen nur mit Erz abziehen.
+Verloren ist die Insel, wenn das Lager fällt oder niemand mehr lebt.
+
 ## Starten und bauen
 
 | Ziel | Befehl | Ergebnis |

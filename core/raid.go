@@ -16,6 +16,8 @@ type Raid struct {
 	Landed bool    `json:"landed,omitempty"`
 	Count  int     `json:"count"` // ships so far
 	Robots []Robot `json:"robots,omitempty"`
+	Broken int     `json:"broken,omitempty"` // machines the great power has lost
+	Trust  int     `json:"trust,omitempty"`  // machines that left with nothing but ore
 }
 
 // Duty is what a machine is doing.
@@ -68,6 +70,9 @@ func (r *Raid) Coming(tick int) (seconds int, inSight bool) {
 // attack lets a tick pass for the machines.
 func (w *World) attack() {
 	r := &w.Raid
+	if w.Outcome != Open {
+		return
+	}
 	switch {
 	case r.Ship == nil && w.Tick >= r.Lands-shipSight:
 		w.sight()
@@ -76,7 +81,11 @@ func (w *World) attack() {
 	case r.Ship != nil && !r.Landed && w.Tick >= r.Lands:
 		w.land()
 	}
+	if w.Tick%healEvery == 0 && len(r.Robots) == 0 {
+		w.Village.Harm = max(w.Village.Harm-1, 0)
+	}
 	if !r.Landed {
+		w.judge()
 		return
 	}
 	for i := range r.Robots {
@@ -84,23 +93,71 @@ func (w *World) attack() {
 	}
 	r.Robots = slices.DeleteFunc(r.Robots, func(m Robot) bool {
 		if m.Health <= 0 {
-			w.news = append(w.news, newsBroken)
+			r.Broken++
+			r.Trust = max(r.Trust-1, 0)
+			w.news = append(w.news, newsBroken+strconv.Itoa(max(machines-r.Broken, 0)))
 			t := w.At(m.At)
 			if m.Ore > 0 && t.Thing == NoThing && t.Plant == NoPlant && t.Ground != Sea { // it drops what it took
 				t.Thing = OreThing
 			}
 			return true
 		}
-		return m.Duty == Leave && m.Step == 0 && m.At.far(*r.Ship) <= 1
+		if m.Duty != Leave || m.Step > 0 || m.At.far(*r.Ship) > 1 {
+			return false
+		}
+		if m.Ore >= robotLoad {
+			r.Trust++
+			w.news = append(w.news, newsTrust+strconv.Itoa(r.Trust)+textOf+strconv.Itoa(peaceTrust))
+		}
+		return true
 	})
 	if len(r.Robots) == 0 {
 		w.end(newsOver)
+	}
+	w.judge()
+}
+
+// Outcome is how the story ends.
+type Outcome uint8
+
+const (
+	Open  Outcome = iota
+	War           // the great power has no machines left
+	Peace         // it has learned that asking brings more than taking
+	Lost          // nobody lives any more
+)
+
+func (w *World) judge() {
+	switch r := &w.Raid; {
+	case w.Village.Born > 0 && (len(w.Village.People) == 0 || w.Village.Harm >= full):
+		w.Outcome = Lost
+	case r.Trust >= peaceTrust:
+		w.Outcome = Peace
+	case r.Broken >= machines:
+		w.Outcome = War
+	default:
+		return
+	}
+	w.Raid.Ship, w.Raid.Robots, w.Raid.Landed = nil, nil, false
+}
+
+// Progress says how close both ways to win are.
+func (w *World) Progress() [2]string {
+	return [2]string{
+		textWar + strconv.Itoa(max(machines-w.Raid.Broken, 0)) + textOf + strconv.Itoa(machines) + textLeft,
+		textPeace + strconv.Itoa(w.Raid.Trust) + textOf + strconv.Itoa(peaceTrust),
 	}
 }
 
 func (w *World) end(news string) {
 	w.news = append(w.news, news)
-	w.Raid = Raid{Lands: w.Tick + raidEvery, Count: w.Raid.Count}
+	w.wait()
+}
+
+// wait sets the time of the next ship. What both sides think of each other stays.
+func (w *World) wait() {
+	r := &w.Raid
+	*r = Raid{Lands: w.Tick + raidEvery, Count: r.Count, Broken: r.Broken, Trust: r.Trust}
 }
 
 // sight brings a ship to a shore from which machines can walk to the camp.
@@ -116,7 +173,7 @@ func (w *World) sight() {
 		}
 	}
 	if r.Ship == nil || len(w.Village.People) == 0 { // nowhere to land, or nothing to take
-		*r = Raid{Lands: w.Tick + raidEvery, Count: r.Count}
+		w.wait()
 		return
 	}
 	r.Lands = max(r.Lands, w.Tick+shipSight)
@@ -148,7 +205,7 @@ func (w *World) land() {
 		return
 	}
 	r.Landed = true
-	for i := range min(firstRobots+r.Count, mostRobots) {
+	for i := range min(firstRobots+r.Count, mostRobots, machines-r.Broken) {
 		r.Robots = append(r.Robots, Robot{ID: i, At: at, From: at, Health: full, Wait: i * 12})
 	}
 	r.Count++
@@ -241,7 +298,12 @@ func (w *World) command(m *Robot) Place {
 			m.Wait = lootTime
 			return m.At
 		}
-		m.Age += robotPatience / 8 // nothing to take, it soon gives up
+		if v.Harm == 0 {
+			w.news = append(w.news, newsCamp)
+		}
+		m.Duty = Loot // nothing to take: it tears down the tents, and soon gives up
+		v.Harm += campHit
+		m.Age += robotPatience / 8
 		m.Wait = lootTime
 		return m.At
 	}

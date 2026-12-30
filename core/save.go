@@ -18,7 +18,8 @@ type Store interface {
 //
 //	1: the island alone, until 0.1
 //	2: with people and a spring
-const saveFormat = 2
+//	3: with the machine people
+const saveFormat = 3
 
 type savedGame struct {
 	Format int    `json:"format"`
@@ -46,7 +47,10 @@ func decode(data []byte) (*Play, error) {
 	if s.Format == 1 {
 		s.World.settle()
 	}
-	if !s.World.Village.valid() {
+	if s.Format < 3 {
+		s.World.Raid = Raid{Lands: s.World.Tick + firstRaid}
+	}
+	if !s.World.Village.valid() || !s.World.Raid.valid() {
 		return nil, errors.New("damaged")
 	}
 	for _, t := range s.World.Tiles {
@@ -54,5 +58,5 @@ func decode(data []byte) (*Play, error) {
 			return nil, errors.New("damaged")
 		}
 	}
-	return &Play{World: s.World, Cursor: s.Cursor, Force: s.Force, Matter: s.Matter}, nil
+	return &Play{Speed: 1, World: s.World, Cursor: s.Cursor, Force: s.Force, Matter: s.Matter}, nil
 }

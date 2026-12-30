@@ -2,6 +2,9 @@ package main
 
 import (
 	"math"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"godgame/core"
@@ -16,6 +19,7 @@ var (
 	ivory = rl.Color{R: 250, G: 244, B: 228, A: 255}
 	faint = rl.Color{R: 184, G: 176, B: 200, A: 255}
 	gold  = rl.Color{R: 250, G: 196, B: 80, A: 255}
+	alarm = rl.Color{R: 255, G: 122, B: 38, A: 255}
 )
 
 // The pictures of what the hands hold and of what lies on the ground.
@@ -75,6 +79,7 @@ func (v *view) world(w *core.World, part float32) {
 	home := w.Village.Home
 	v.tiles.draw(cellCamp, float32(home.X*core.TileSize), float32(home.Y*core.TileSize), core.TileSize, rl.White)
 	v.people(w, part)
+	v.raid(w, part)
 	if v.pace.Less < 1 {
 		v.clouds(w.Wind)
 	}
@@ -128,15 +133,9 @@ func (v *view) tile(w *core.World, p core.Place) {
 func (v *view) people(w *core.World, part float32) {
 	const size = core.TileSize
 	for _, p := range w.Village.People {
-		x, y, step := float32(p.At.X), float32(p.At.Y), 0
-		if p.From != p.At && p.Long > 0 {
-			left := max(float32(p.Step)+1-part, 0) / float32(p.Long)
-			x += float32(p.From.X-p.At.X) * left
-			y += float32(p.From.Y-p.At.Y) * left
-			step = int(v.time*6) % 2
-		}
-		x = x*size + float32(p.ID*7%13) - 6 // side by side on the same tile
-		y = y*size + float32(p.ID*5%9) - 6
+		x, y, step := v.between(p.From, p.At, p.Step, p.Long, part)
+		x += float32(p.ID*7%13) - 6 // side by side on the same tile
+		y += float32(p.ID*5%9) - 6
 		if p.Child() {
 			v.tiles.draw(cellChild+step, x, y, size, rl.White)
 		} else {
@@ -159,7 +158,54 @@ func (v *view) people(w *core.World, part float32) {
 		if thought >= 0 {
 			v.tiles.draw(thought, x+4, y-20, 24, rl.White)
 		}
+		if p.Health < 90 {
+			health(x, y, p.Health)
+		}
 	}
+}
+
+// between is where somebody is in the middle of a step, in pixels, and which foot is in front.
+func (v *view) between(from, at core.Place, step, long int, part float32) (x, y float32, foot int) {
+	x, y = float32(at.X), float32(at.Y)
+	if from != at && long > 0 {
+		left := max(float32(step)+1-part, 0) / float32(long)
+		x += float32(from.X-at.X) * left
+		y += float32(from.Y-at.Y) * left
+		foot = int(v.time*6) % 2
+	}
+	return x * core.TileSize, y * core.TileSize, foot
+}
+
+// raid draws the ship and the machines.
+func (v *view) raid(w *core.World, part float32) {
+	const size = core.TileSize
+	r := &w.Raid
+	if r.Ship == nil {
+		return
+	}
+	x, y := float32(r.Ship.X*size), float32(r.Ship.Y*size)
+	if _, coming := r.Coming(w.Tick); coming { // a frame that nobody overlooks
+		rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 4, Y: y - 4, Width: size + 8, Height: size + 8}, 3, rl.Fade(alarm, 0.5+0.5*float32(math.Sin(float64(v.time)*5))))
+	}
+	v.tiles.draw(cellShip, x, y, size, rl.White)
+	for _, m := range r.Robots {
+		x, y, foot := v.between(m.From, m.At, m.Step, m.Long, part)
+		x += float32(m.ID*5%11) - 5
+		y += float32(m.ID*7%9) - 6
+		v.tiles.draw(cellRobot+foot, x, y, size, rl.White)
+		if m.Ore > 0 {
+			v.tiles.draw(cellOre, x+10, y+8, size/2, rl.White)
+		} else if m.Fruit > 0 {
+			v.tiles.draw(cellFruit, x+10, y+8, size/2, rl.White)
+		}
+		health(x, y, m.Health)
+	}
+}
+
+// health is a bar above a head.
+func health(x, y float32, part int) {
+	rl.DrawRectangleRec(rl.Rectangle{X: x + 3, Y: y - 5, Width: 26, Height: 6}, ink)
+	rl.DrawRectangleRec(rl.Rectangle{X: x + 4, Y: y - 4, Width: 24 * float32(max(part, 0)) / 100, Height: 4}, gold)
 }
 
 // clouds are shadows that the wind carries over the map.
@@ -200,19 +246,31 @@ func (v *view) cursor(p *core.Play, dt float32) {
 func (v *view) bar(g *core.Game) {
 	p := g.Play
 	rl.DrawRectangle(0, core.StripTop, core.ScreenWidth, core.ScreenHeight-core.StripTop, ink)
-	switch {
-	case g.SaveFailed:
-		text("Speichern geht nicht", 10, core.StripTop+3, small, gold)
-	case p.Message != "":
-		text(p.Message, 10, core.StripTop+3, small, gold)
-	default:
-		text(p.Describe(), 10, core.StripTop+3, small, ivory)
+	left, color := p.Describe(), ivory
+	if g.SaveFailed {
+		left, color = "Speichern geht nicht", gold
+	} else if p.Message != "" {
+		left, color = p.Message, gold
 	}
-	right := p.World.Village.Summary()
-	if wind := p.World.Wind.String(); wind != "" {
-		right = wind + ", " + right
+	text(left, 10, core.StripTop+3, small, color)
+
+	color = faint
+	notes := []string{p.World.Village.Summary()}
+	if seconds, coming := p.World.Raid.Coming(p.World.Tick); coming {
+		notes, color = append(notes, "Schiff "+strconv.Itoa(seconds)+" s"), alarm
+	} else if wind := p.World.Wind.String(); wind != "" {
+		notes = append(notes, wind)
 	}
-	text(right, core.ScreenWidth-10-rl.MeasureText(right, small), core.StripTop+3, small, faint)
+	if p.Speed > 1 {
+		notes = append(notes, strconv.Itoa(p.Speed)+"x")
+	}
+	slices.Reverse(notes)
+	room := core.ScreenWidth - 40 - rl.MeasureText(left, small)
+	for len(notes) > 1 && rl.MeasureText(strings.Join(notes, ", "), small) > room {
+		notes = notes[:len(notes)-1] // the numbers of the village come back after the message
+	}
+	right := strings.Join(notes, ", ")
+	text(right, core.ScreenWidth-10-rl.MeasureText(right, small), core.StripTop+3, small, color)
 
 	v.hand(core.ForceArea, "Kraft", p.Force.String(), forceCells[p.Force], "L1")
 	v.hand(core.MatterArea, "Stoff", p.Matter.String(), matterCells[p.Matter], "R1")
@@ -271,7 +329,7 @@ func (v *view) heading(g *core.Game) {
 	case core.ControlsScreen:
 		centered(g.Heading(), middle, 16, large, gold)
 		for i, c := range controls {
-			y := int32(58 + i*40)
+			y := int32(56 + i*37)
 			if showsKeys {
 				for j, key := range c.pad {
 					padKey(key, float32(110+j*76), float32(y+12))
@@ -303,6 +361,7 @@ var controls = []struct {
 	{[]string{"A"}, "Enter", "Bestätigen, letzte Hand noch einmal"},
 	{[]string{"B"}, "Esc", "Zurück"},
 	{[]string{"Start"}, "P", "Pause"},
+	{[]string{"Select"}, "T", "Tempo der Zeit"},
 }
 
 func (v *view) menu(m *core.Menu) {

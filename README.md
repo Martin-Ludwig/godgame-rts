@@ -5,7 +5,11 @@ Du bist ein Gott, der nur Anfänge erschaffen kann, und dein Volk muss daraus se
 Eine kleine Insel, sechs Bewohner und deine zwei Hände. Die linke wirkt Kräfte (Wasser, Erde,
 Feuer, Luft), die rechte legt Stoffe (Samen, Boden, Stein, Erz). Die Bewohner suchen selbst
 Wasser und Nahrung. Befehle gibt es nicht: Sie kommen, um deine Taten anzusehen, und fliehen
-vor Feuer. Was dunkel ist, siehst nur du. Ein Gegner fehlt noch.
+vor Feuer. Was dunkel ist, siehst nur du.
+
+Nach fünf Minuten kommt das erste Schiff der Maschinenmenschen, danach alle vier Minuten eines
+mehr. Du siehst es eine Minute vorher. Matsch bremst die Maschinen und lässt sie rosten, Mauern
+halten sie auf, Erz lockt sie an, und wer genug geladen hat, zieht ab.
 
 ## Starten und bauen
 
@@ -39,6 +43,7 @@ nicht, steht der Grund in `/roms/ports/godgame/log.txt`. Der Spielstand liegt in
 | Bestätigen, letzte Hand noch einmal | A | Enter | |
 | Zurück | B | Esc | |
 | Pause | Start | P | Feld in der Mitte |
+| Tempo 1x, 2x, 4x | Select | T | im Pausenmenü |
 
 ## Veröffentlichen
 

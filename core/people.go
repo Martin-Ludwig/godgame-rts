@@ -20,6 +20,7 @@ const (
 	Carry
 	Look
 	Flee
+	Fight
 )
 
 // Person is one of the people.
@@ -47,6 +48,7 @@ func (p Person) name() string { return names[p.ID%len(names)] }
 
 func (p Person) describe() string {
 	switch {
+	case p.Goal == Fight, p.Goal == Flee:
 	case p.Thirst >= urgent:
 		return p.name() + " hat großen Durst"
 	case p.Hunger >= urgent:
@@ -75,7 +77,7 @@ type Village struct {
 
 func (v *Village) valid() bool {
 	for _, p := range v.People {
-		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Flee {
+		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Fight {
 			return false
 		}
 	}
@@ -100,6 +102,10 @@ func (w *World) open(p Place) bool {
 // route looks for the nearest place that is a goal, and returns the first step to it and
 // how many there are. The turn decides which way comes first when several are as long.
 func (w *World) route(from Place, turn int, goal func(Place) bool) (step Place, steps int, found bool) {
+	return w.search(from, turn, w.open, goal)
+}
+
+func (w *World) search(from Place, turn int, open, goal func(Place) bool) (step Place, steps int, found bool) {
 	if goal(from) {
 		return from, 0, true
 	}
@@ -113,7 +119,7 @@ func (w *World) route(from Place, turn int, goal func(Place) bool) (step Place, 
 		p := line[0]
 		for i := range around {
 			n := p.plus(around[(i+turn)%4])
-			if !n.inside() || length[index(n)] > 0 || !w.open(n) {
+			if !n.inside() || length[index(n)] > 0 || !open(n) {
 				continue
 			}
 			first[index(n)], length[index(n)] = first[index(p)], length[index(p)]+1
@@ -242,8 +248,10 @@ func (w *World) live() {
 		if p.Health > 0 {
 			return false
 		}
-		cause := newsHunger
+		cause := newsFallen
 		switch {
+		case p.Hunger >= full && p.Thirst < full:
+			cause = newsHunger
 		case w.At(p.At).Fire > 0:
 			cause = newsBurnt
 		case p.Thirst >= full:
@@ -308,9 +316,15 @@ func (w *World) act(p *Person) {
 
 // decide returns the next step, or where the person already is.
 func (w *World) decide(p *Person) Place {
+	m := w.foe(p.At)
+	if m == nil && p.Goal == Fight {
+		p.Goal = Rest
+	}
 	switch {
 	case p.Scared > 0:
 		return w.away(p)
+	case m != nil:
+		return w.defend(p, m)
 	case p.Thirst >= urgent && p.Thirst >= p.Hunger:
 		return w.drink(p)
 	case p.Hunger >= urgent:

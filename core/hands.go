@@ -17,6 +17,7 @@ func (w *World) Cast(f Force, p Place) string {
 		}
 		return sayRain
 	case Earth: // presses the ground up from below
+		w.quake(p)
 		if t.Ground == Rock {
 			return sayTop
 		}

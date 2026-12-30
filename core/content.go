@@ -104,7 +104,36 @@ const (
 var names = [...]string{"Oru", "Tala", "Bem", "Iska", "Dorn", "Mira", "Kolo", "Senna", "Rurik", "Alwa", "Tibo", "Hedda", "Juno", "Pell", "Wanda", "Emso"}
 
 func (g Goal) String() string {
-	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht"}[g]
+	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht", "kämpft"}[g]
+}
+
+// The numbers of the machine people.
+const (
+	firstRaid   = 5 * 60 * TicksPerSecond
+	raidEvery   = 4 * 60 * TicksPerSecond
+	shipSight   = 60 * TicksPerSecond // so long before it lands the god sees a ship
+	firstRobots = 2
+	mostRobots  = 8
+
+	robotTime     = 7 // ticks for a step, twice on rock, three times in mud
+	robotLoad     = 3 // ore and fruit, then it goes home
+	robotPatience = 100 * TicksPerSecond
+	robotHit      = 15
+	robotBeat     = 10 // ticks between two hits
+	oreSmell      = 5
+	mineTime      = 4 * TicksPerSecond
+	lootTime      = 2 * TicksPerSecond
+	crushTime     = 5 * TicksPerSecond
+	crushHarm     = 30 // a wall wears it down
+	quakeTime     = 2 * TicksPerSecond
+
+	foeSight   = 5
+	personHit  = 2
+	personBeat = 8
+)
+
+func (d Duty) String() string {
+	return [...]string{"marschiert", "holt Erz", "plündert", "greift an", "zieht ab"}[d]
 }
 
 // What the game answers.
@@ -133,7 +162,16 @@ const (
 	newsThirst = " ist verdurstet"
 	newsHunger = " ist verhungert"
 	newsBurnt  = " ist verbrannt"
-	newsEnd    = "Dein Volk ist ausgestorben"
+	newsFallen = " ist gefallen"
+
+	newsShip    = "Ein Schiff der Maschinenmenschen!"
+	newsLanded  = "Die Maschinen landen"
+	newsAground = "Das Schiff ist gestrandet"
+	newsNoBeach = "Das Schiff findet keinen Strand"
+	newsBroken  = "Eine Maschine ist zerstört"
+	newsOver    = "Der Angriff ist vorbei"
+
+	newsEnd = "Dein Volk ist ausgestorben"
 )
 
 // Labels of the menus.
@@ -152,6 +190,9 @@ const (
 	textHome     = "Lager deines Volkes"
 	textPeople   = "Volk "
 	textStore    = ", Vorrat "
+	textRobot    = "Maschine"
+	textShip     = "Schiff der Maschinenmenschen"
+	textPace     = "Tempo: "
 )
 
 // Next is what the hand holds after a change.

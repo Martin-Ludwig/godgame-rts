@@ -82,6 +82,7 @@ type World struct {
 	WindLeft int                  `json:"windLeft"`
 	Tiles    [Height * Width]Tile `json:"tiles"`
 	Village  Village              `json:"village"`
+	Raid     Raid                 `json:"raid"`
 
 	news []string // what happened, until somebody reads it
 }
@@ -128,6 +129,7 @@ func NewWorld(seed uint64) *World {
 	middle := w.At(Place{Width / 2, Height / 2}) // here the player starts
 	*middle = Tile{Ground: Meadow, Wet: burnWet}
 	w.settle()
+	w.Raid.Lands = firstRaid
 	return w
 }
 
@@ -175,6 +177,7 @@ func (w *World) Step() {
 		}
 	}
 	w.live()
+	w.attack()
 }
 
 func (w *World) dry(p Place) {

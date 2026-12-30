@@ -33,6 +33,7 @@ var (
 	bindForce      = binding{[]int32{rl.KeyQ}, []int32{rl.GamepadButtonLeftTrigger1}}
 	bindMatter     = binding{[]int32{rl.KeyE}, []int32{rl.GamepadButtonRightTrigger1}}
 	bindNextForce  = binding{[]int32{rl.KeyOne}, []int32{rl.GamepadButtonLeftTrigger2, rl.GamepadButtonRightFaceLeft}}
+	bindFaster     = binding{[]int32{rl.KeyT}, []int32{rl.GamepadButtonMiddleLeft}}
 	bindNextMatter = binding{[]int32{rl.KeyTwo}, []int32{rl.GamepadButtonRightTrigger2, rl.GamepadButtonRightFaceUp}}
 )
 
@@ -78,6 +79,7 @@ func newInputReader() func() core.Input {
 			Matter:     bindMatter.pressed(),
 			NextForce:  bindNextForce.pressed(),
 			NextMatter: bindNextMatter.pressed(),
+			Faster:     bindFaster.pressed(),
 		}
 		mouse := core.Point{X: rl.GetMouseX(), Y: rl.GetMouseY()}
 		if rl.IsMouseButtonDown(rl.MouseButtonLeft) {

@@ -20,6 +20,7 @@ var keys = map[string]core.Input{
 	"p": {Pause: true},
 	"q": {Force: true}, "e": {Matter: true},
 	"1": {NextForce: true}, "2": {NextMatter: true},
+	"t": {Faster: true},
 }
 
 // newInputReader returns a function that reads the input of the current picture. It

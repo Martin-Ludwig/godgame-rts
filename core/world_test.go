@@ -7,7 +7,7 @@ import (
 
 // field is a world of meadow with the given moisture, without sea and hills.
 func field(wet int) *World {
-	w := &World{Seed: 5}
+	w := &World{Seed: 5, Raid: Raid{Lands: 1 << 30}}
 	for i := range w.Tiles {
 		w.Tiles[i] = Tile{Ground: Meadow, Wet: wet}
 	}

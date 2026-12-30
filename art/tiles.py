@@ -200,11 +200,33 @@ def sign(kind):
     return im
 
 
+def ship():
+    im, d = cell()
+    d.polygon([(0, 9), (15, 9), (13, 14), (3, 14)], (112, 118, 134), INK)
+    d.rectangle((4, 5, 10, 9), (150, 156, 172), INK)
+    d.rectangle((6, 1, 8, 5), (242, 122, 38), INK)
+    d.point([(5, 7), (7, 7), (9, 7)], (255, 214, 120))
+    return im
+
+
+def robot(step):
+    """Square, steel gray and signal orange, the opposite of the round people."""
+    im, d = cell()
+    d.rectangle((3, 12, 6, 15 - step), (84, 90, 108), INK)
+    d.rectangle((9, 12, 12, 14 + step), (84, 90, 108), INK)
+    d.rectangle((2, 5, 13, 12), (150, 156, 172), INK)
+    d.rectangle((4, 1, 11, 6), (112, 118, 134), INK)
+    d.rectangle((5, 3, 10, 4), (255, 122, 38))
+    d.rectangle((6, 8, 9, 10), (242, 122, 38))
+    return im
+
+
 CELLS = [sea(0), sea(1), speckled((222, 196, 134), [(202, 172, 110), (238, 218, 164)], 24, 2),
          meadow((152, 158, 84), (134, 138, 70), (186, 186, 108), 3), meadow((92, 150, 74), (76, 130, 64), (134, 190, 92), 3),
          rock(), seed(), sprout(), tree(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
          spring(), puddle(), fruit([(4, 7)]), fruit([(4, 7), (9, 3)]), person(0), person(1), person(0, True), person(1, True), camp(),
-         sign('water'), sign('fruit'), sign('look'), sign('flee')]
+         sign('water'), sign('fruit'), sign('look'), sign('flee'),
+         ship(), robot(0), robot(1)]
 
 
 def paint():

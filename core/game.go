@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // Options are what a device brings along.
 type Options struct {
@@ -29,6 +32,7 @@ type Play struct {
 	Force  Force
 	Matter Matter
 
+	Speed   int           // 1, 2 or 4 times as fast
 	Message string        // what the last deed did
 	Fresh   time.Duration // it is shown for so long
 
@@ -164,7 +168,7 @@ func (g *Game) show(s Screen, m *Menu) { g.Screen, g.Menu = s, m }
 func (g *Game) resume() { g.show(PlayScreen, nil) }
 
 func (g *Game) start() {
-	g.Play = &Play{World: NewWorld(g.options.Seed()), Cursor: Place{Width / 2, Height / 2}}
+	g.Play = &Play{Speed: 1, World: NewWorld(g.options.Seed()), Cursor: Place{Width / 2, Height / 2}}
 	g.Play.say(sayStart)
 	g.Save()
 	g.resume()
@@ -179,6 +183,11 @@ func (g *Game) openPause() {
 	g.Save()
 	g.show(PauseScreen, newMenu(menuBottom-40, g.resume,
 		Button{Label: textResume, do: g.resume},
+		Button{Label: textPace + strconv.Itoa(g.Play.Speed) + "x", do: func() {
+			g.Play.faster()
+			g.openPause()
+			g.Menu.Selected = 1
+		}},
 		Button{Label: textControls, do: g.openControls},
 		Button{Label: textMain, do: g.openTitle}))
 }
@@ -233,13 +242,22 @@ func (p *Play) update(in Input, dt time.Duration) {
 		p.World.sign(p.Cursor, false)
 	}
 
-	for p.rest += dt; p.rest >= tick; p.rest -= tick {
+	if in.Faster {
+		p.faster()
+	}
+	_, before := p.World.Raid.Coming(p.World.Tick)
+	for p.rest += dt * time.Duration(p.Speed); p.rest >= tick; p.rest -= tick {
 		p.World.Step()
 		if news := p.World.takeNews(); news != "" {
 			p.say(news)
 		}
 	}
+	if _, now := p.World.Raid.Coming(p.World.Tick); now && !before {
+		p.Speed = 1 // now it gets exciting
+	}
 }
+
+func (p *Play) faster() { p.Speed = map[int]int{1: 2, 2: 4, 4: 1}[p.Speed] }
 
 // Part is how much of the current tick has passed, from 0 to 1, for smooth steps.
 func (p *Play) Part() float32 { return float32(p.rest) / float32(tick) }
@@ -254,6 +272,14 @@ func (p *Play) say(s string) { p.Message, p.Fresh = s, messageTime }
 
 // Describe says in words what is at the cursor, so nobody has to tell colors apart.
 func (p *Play) Describe() string {
+	for _, m := range p.World.Raid.Robots {
+		if m.At == p.Cursor {
+			return m.describe()
+		}
+	}
+	if s := p.World.Raid.Ship; s != nil && *s == p.Cursor {
+		return textShip
+	}
 	for _, q := range p.World.Village.People {
 		if q.At == p.Cursor {
 			return q.describe()

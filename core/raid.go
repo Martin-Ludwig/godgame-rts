@@ -1,0 +1,287 @@
+package core
+
+import (
+	"slices"
+	"strconv"
+)
+
+// The machine people have no god. Now and then a ship of theirs comes for food and ore.
+// The god sees it long before the people do. What slows, lures or breaks a machine is
+// the same as everywhere: mud, stone, ore, fire and the ground itself.
+
+// Raid is what the machine people are doing.
+type Raid struct {
+	Lands  int     `json:"lands"` // the tick in which the next ship lands
+	Ship   *Place  `json:"ship,omitempty"`
+	Landed bool    `json:"landed,omitempty"`
+	Count  int     `json:"count"` // ships so far
+	Robots []Robot `json:"robots,omitempty"`
+}
+
+// Duty is what a machine is doing.
+type Duty uint8
+
+const (
+	March Duty = iota
+	Mine
+	Loot
+	Hunt
+	Leave
+)
+
+// Robot is one machine.
+type Robot struct {
+	ID     int   `json:"id"`
+	At     Place `json:"at"`
+	From   Place `json:"from"`
+	Step   int   `json:"step"`
+	Long   int   `json:"long"`
+	Wait   int   `json:"wait"`
+	Health int   `json:"health"`
+	Age    int   `json:"age"`
+	Ore    int   `json:"ore,omitempty"`
+	Fruit  int   `json:"fruit,omitempty"`
+	Duty   Duty  `json:"duty"`
+}
+
+func (r Robot) describe() string {
+	return textRobot + " " + r.Duty.String() + ", " + strconv.Itoa(r.Health) + "%"
+}
+
+// Slowed reports whether it is stuck in the mud.
+func (r Robot) Slowed(w *World) bool { return w.At(r.At).Wet > burnWet }
+
+func (r *Raid) valid() bool {
+	for _, m := range r.Robots {
+		if !m.At.inside() || !m.From.inside() || m.Duty > Leave {
+			return false
+		}
+	}
+	return r.Ship == nil || r.Ship.inside()
+}
+
+// Coming returns the seconds until a ship lands that is already in sight.
+func (r *Raid) Coming(tick int) (seconds int, inSight bool) {
+	return (r.Lands - tick + TicksPerSecond - 1) / TicksPerSecond, r.Ship != nil && !r.Landed
+}
+
+// attack lets a tick pass for the machines.
+func (w *World) attack() {
+	r := &w.Raid
+	switch {
+	case r.Ship == nil && w.Tick >= r.Lands-shipSight:
+		w.sight()
+	case r.Ship != nil && w.At(*r.Ship).Ground != Sea && !r.Landed: // the god raised the ground below it
+		w.end(newsAground)
+	case r.Ship != nil && !r.Landed && w.Tick >= r.Lands:
+		w.land()
+	}
+	if !r.Landed {
+		return
+	}
+	for i := range r.Robots {
+		w.drive(&r.Robots[i])
+	}
+	r.Robots = slices.DeleteFunc(r.Robots, func(m Robot) bool {
+		if m.Health <= 0 {
+			w.news = append(w.news, newsBroken)
+			t := w.At(m.At)
+			if m.Ore > 0 && t.Thing == NoThing && t.Plant == NoPlant && t.Ground != Sea { // it drops what it took
+				t.Thing = OreThing
+			}
+			return true
+		}
+		return m.Duty == Leave && m.Step == 0 && m.At.far(*r.Ship) <= 1
+	})
+	if len(r.Robots) == 0 {
+		w.end(newsOver)
+	}
+}
+
+func (w *World) end(news string) {
+	w.news = append(w.news, news)
+	w.Raid = Raid{Lands: w.Tick + raidEvery, Count: w.Raid.Count}
+}
+
+// sight brings a ship to a shore from which machines can walk to the camp.
+func (w *World) sight() {
+	r, best := &w.Raid, -1.0
+	for i, t := range w.Tiles {
+		p := Place{i % Width, i / Width}
+		if t.Ground != Sea || w.beach(p) == p {
+			continue
+		}
+		if d := float64(p.far(w.Village.Home)) + w.chance(p, 50)*6; d > best {
+			r.Ship, best = &p, d
+		}
+	}
+	if r.Ship == nil || len(w.Village.People) == 0 { // nowhere to land, or nothing to take
+		*r = Raid{Lands: w.Tick + raidEvery, Count: r.Count}
+		return
+	}
+	r.Lands = max(r.Lands, w.Tick+shipSight)
+	w.news = append(w.news, newsShip)
+}
+
+// beach is the land beside a ship from which the camp can be reached, stones do not
+// count. It returns the ship itself if there is none.
+func (w *World) beach(ship Place) Place {
+	for _, d := range around {
+		n := ship.plus(d)
+		if !n.inside() || !w.crushable(n) {
+			continue
+		}
+		if _, _, found := w.search(n, 0, w.crushable, func(q Place) bool { return q == w.Village.Home }); found {
+			return n
+		}
+	}
+	return ship
+}
+
+func (w *World) crushable(p Place) bool { return w.At(p).Ground != Sea && w.At(p).Fire == 0 }
+
+func (w *World) land() {
+	r := &w.Raid
+	at := w.beach(*r.Ship)
+	if at == *r.Ship {
+		w.end(newsNoBeach)
+		return
+	}
+	r.Landed = true
+	for i := range min(firstRobots+r.Count, mostRobots) {
+		r.Robots = append(r.Robots, Robot{ID: i, At: at, From: at, Health: full, Wait: i * 12})
+	}
+	r.Count++
+	w.news = append(w.news, newsLanded)
+}
+
+func (w *World) drive(m *Robot) {
+	m.Age++
+	t := w.At(m.At)
+	switch {
+	case t.Fire > 0:
+		m.Health -= 2
+	case t.Puddle() && m.Age%3 == 0, t.Wet > burnWet && m.Age%6 == 0:
+		m.Health-- // rust
+	}
+	if m.Step > 0 {
+		m.Step--
+		return
+	}
+	m.From = m.At
+	if m.Wait > 0 {
+		m.Wait--
+		return
+	}
+	next := w.command(m)
+	if next == m.At {
+		return
+	}
+	if n := w.At(next); n.Thing == StoneThing { // a wall only holds it up
+		n.Thing, m.Wait, m.Health = NoThing, crushTime, m.Health-crushHarm
+		return
+	}
+	m.Long = robotTime
+	if w.At(next).Ground == Rock {
+		m.Long *= 2
+	}
+	if w.At(next).Wet > burnWet || t.Wet > burnWet {
+		m.Long *= 3
+	}
+	m.At, m.Step = next, m.Long-1
+}
+
+// command decides the next step of a machine. It is simple: ore first, then the camp.
+func (w *World) command(m *Robot) Place {
+	v := &w.Village
+	if m.Ore+m.Fruit >= robotLoad || m.Age > robotPatience {
+		m.Duty = Leave
+	}
+	if m.Duty != Leave {
+		for i := range v.People { // whoever stands in the way is hit
+			if p := &v.People[i]; p.At.far(m.At) <= 1 {
+				p.Health, m.Wait = p.Health-robotHit, robotBeat
+				m.Duty = Hunt
+				return m.At
+			}
+		}
+	}
+	to := func(goal func(Place) bool) (Place, int, bool) { // straight on, through every wall
+		return w.search(m.At, m.ID, w.crushable, goal)
+	}
+	if m.Duty == Leave {
+		step, _, found := to(func(q Place) bool { return q.far(*w.Raid.Ship) <= 1 })
+		if !found {
+			m.Health-- // cut off from the ship it runs down
+		}
+		return step
+	}
+	step, steps, found := to(func(q Place) bool { return w.At(q).Thing == OreThing && q.far(m.At) <= oreSmell })
+	if found {
+		m.Duty = Mine
+		if steps == 0 {
+			w.At(m.At).Thing = NoThing
+			m.Ore++
+			m.Wait = mineTime
+		}
+		return step
+	}
+	m.Duty = March
+	if m.At == v.Home {
+		if v.Store > 0 {
+			m.Duty = Loot
+			v.Store--
+			m.Fruit++
+			m.Wait = lootTime
+			return m.At
+		}
+		m.Age += robotPatience / 8 // nothing to take, it soon gives up
+		m.Wait = lootTime
+		return m.At
+	}
+	step, _, _ = to(func(q Place) bool { return q == v.Home })
+	return step
+}
+
+// quake shakes the machines around a place where the god raises the ground.
+func (w *World) quake(at Place) {
+	for i := range w.Raid.Robots {
+		if m := &w.Raid.Robots[i]; m.At.far(at) <= 1 {
+			m.Wait, m.Health = quakeTime, m.Health-5
+		}
+	}
+}
+
+// foe returns the nearest machine that somebody can see from here.
+func (w *World) foe(at Place) *Robot {
+	var near *Robot
+	for i := range w.Raid.Robots {
+		m := &w.Raid.Robots[i]
+		if d := m.At.far(at); d <= foeSight && (near == nil || d < near.At.far(at)) {
+			near = m
+		}
+	}
+	return near
+}
+
+// defend decides what somebody does who sees a machine. Together they are brave, alone
+// and hurt they are not.
+func (w *World) defend(p *Person, m *Robot) Place {
+	friends := 0
+	for _, q := range w.Village.People {
+		if !q.Child() && q.At.far(p.At) <= foeSight {
+			friends++
+		}
+	}
+	if p.Child() || p.Health < 40 || friends < 2 {
+		p.Mark = m.At
+		return w.away(p)
+	}
+	p.Goal = Fight
+	if m.At.far(p.At) <= 1 {
+		m.Health, p.Wait = m.Health-personHit, personBeat
+		return p.At
+	}
+	step, _, _ := w.route(p.At, p.ID, func(q Place) bool { return q.far(m.At) <= 1 })
+	return step
+}

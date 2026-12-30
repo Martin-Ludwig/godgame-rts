@@ -81,7 +81,11 @@ func TestOnlyButtonsFromTitleToWorldAndBack(t *testing.T) {
 	if g.Play.World.Tick != before {
 		t.Error("the world goes on during the pause")
 	}
-	g.Update(Input{Down: true}, frame)
+	g.Update(Input{Right: true}, frame)
+	g.Update(Input{Confirm: true}, frame) // the pace
+	if g.Play.Speed != 2 || g.Screen != PauseScreen {
+		t.Errorf("speed %d on screen %d", g.Play.Speed, g.Screen)
+	}
 	g.Update(Input{Down: true}, frame)
 	g.Update(Input{Confirm: true}, frame)
 	if want := "Weiterspielen,Neue Welt,Steuerung,Beenden"; g.Screen != TitleScreen || labels(g) != want {
@@ -130,7 +134,7 @@ func TestNewWorldAsksFirst(t *testing.T) {
 }
 
 func TestUnreadableSaveIsKept(t *testing.T) {
-	for _, data := range []string{"no json", `{"format":99}`, `{"format":1}`, `{"format":1,"world":{"tiles":[{"g":9}]}}`} {
+	for _, data := range []string{"no json", `{"format":3,"world":{"raid":{"robots":[{"at":{"X":99}}]}}}`, `{"format":99}`, `{"format":1}`, `{"format":1,"world":{"tiles":[{"g":9}]}}`} {
 		m := &memory{data: []byte(data)}
 		if g := open(m); g.Play != nil || string(m.aside) != data {
 			t.Errorf("%s: play %v, aside %q", data, g.Play, m.aside)
@@ -287,5 +291,31 @@ func TestOldSave(t *testing.T) {
 		if tile.Ground != old.Tiles[i].Ground {
 			t.Fatal("another island")
 		}
+	}
+}
+
+func TestPaceOfTime(t *testing.T) {
+	g := open(&memory{})
+	g.Update(Input{Confirm: true}, frame)
+	ticks := func() int {
+		before := g.Play.World.Tick
+		for range 60 {
+			g.Update(Input{}, frame)
+		}
+		return g.Play.World.Tick - before
+	}
+	for _, want := range []int{10, 20, 40, 10} {
+		if n := ticks(); n < want-1 || n > want+4 {
+			t.Errorf("%d ticks in a second at speed %d", n, g.Play.Speed)
+		}
+		g.Update(Input{Faster: true}, frame)
+	}
+	if g.Play.Speed != 2 {
+		t.Fatal(g.Play.Speed)
+	}
+	g.Play.World.Raid.Lands = g.Play.World.Tick + shipSight
+	g.Update(Input{}, 200*time.Millisecond)
+	if g.Play.Speed != 1 {
+		t.Error("a ship comes and the time still runs fast")
 	}
 }

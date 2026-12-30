@@ -9,6 +9,7 @@ type Input struct {
 	Confirm, Back, Pause  bool
 	Force, Matter         bool // use a hand
 	NextForce, NextMatter bool // put something else into it
+	Faster                bool // change the pace of time
 
 	Tap   *Point // a finger that came down just now
 	Touch *Point // where it is as long as it stays

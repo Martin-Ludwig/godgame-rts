@@ -34,9 +34,11 @@ var (
 	bindPause      = binding{[]int32{rl.KeyP}, []int32{rl.GamepadButtonMiddleRight}}
 	bindForce      = binding{[]int32{rl.KeyQ}, []int32{rl.GamepadButtonLeftTrigger1}}
 	bindMatter     = binding{[]int32{rl.KeyE}, []int32{rl.GamepadButtonRightTrigger1}}
-	bindNextForce  = binding{[]int32{rl.KeyOne}, []int32{rl.GamepadButtonLeftTrigger2, rl.GamepadButtonRightFaceLeft}}
+	bindNextForce  = binding{[]int32{rl.KeyOne}, []int32{rl.GamepadButtonLeftTrigger2}}
 	bindFaster     = binding{[]int32{rl.KeyT}, []int32{rl.GamepadButtonMiddleLeft}}
-	bindNextMatter = binding{[]int32{rl.KeyTwo}, []int32{rl.GamepadButtonRightTrigger2, rl.GamepadButtonRightFaceUp}}
+	bindNextMatter = binding{[]int32{rl.KeyTwo}, []int32{rl.GamepadButtonRightTrigger2}}
+	bindJump       = binding{[]int32{rl.KeyTab}, []int32{rl.GamepadButtonRightFaceLeft}}
+	bindAtlas      = binding{[]int32{rl.KeyM}, []int32{rl.GamepadButtonRightFaceUp}}
 )
 
 func (b binding) any(key, button func(int32) bool) bool {
@@ -82,6 +84,8 @@ func newInputReader() func() core.Input {
 			NextForce:  bindNextForce.pressed(),
 			NextMatter: bindNextMatter.pressed(),
 			Faster:     bindFaster.pressed(),
+			Jump:       bindJump.pressed(),
+			Atlas:      bindAtlas.pressed(),
 		}
 		mouse := core.Point{X: rl.GetMouseX(), Y: rl.GetMouseY()}
 		if rl.IsMouseButtonDown(rl.MouseButtonLeft) {

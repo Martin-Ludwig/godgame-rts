@@ -44,6 +44,7 @@ type view struct {
 	land  *terrain
 	stand []sprite // everything on the land in this picture
 	pace  core.Pace
+	eye   rl.Vector2  // the upper left corner of the screen on the map, it follows the game smoothly
 	time  float32     // seconds, for everything that moves
 	other *core.World // behind the title while there is no world yet
 
@@ -58,16 +59,25 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	rl.ClearBackground(ink)
 	if g.Menu == nil {
 		v.pace.Tick(dt)
-		v.world(g.Play.World, g.Play.Part())
-		v.cursor(g.Play, float32(dt.Seconds()))
+		v.follow(g.Play, float32(dt.Seconds()))
+		v.world(g.Play.World, g.Play.Part(), func() { v.cursor(g.Play, float32(dt.Seconds())) })
+		v.signs(g.Play)
 		v.bar(g)
 		return
 	}
 	world := v.other
 	if g.Play != nil {
 		world = g.Play.World
+		v.follow(g.Play, 1)
+	} else {
+		v.eye = rl.Vector2{X: float32(world.Village.Home.X*core.TileSize) - 320, Y: float32(world.Village.Home.Y*core.TileSize) - 160}
 	}
-	v.world(world, 0)
+	if g.Screen == core.AtlasScreen {
+		v.atlas(g)
+		v.menu(g.Menu)
+		return
+	}
+	v.world(world, 0, func() {})
 	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, 0.72))
 	v.heading(g)
 	v.menu(g.Menu)
@@ -90,24 +100,62 @@ func thing(cell int, x, y, shadow float32) sprite {
 	return sprite{cell: cell, x: x, y: y, shadow: shadow, carries: -1, thought: -1, health: -1}
 }
 
-func (v *view) add(s sprite) { v.stand = append(v.stand, s) }
+func (v *view) add(s sprite) {
+	if v.shows(s.x, s.y) {
+		v.stand = append(v.stand, s)
+	}
+}
 
 // feet is where somebody stands on a tile.
 func feet(p core.Place) (x, y float32) {
 	return (float32(p.X) + 0.5) * core.TileSize, (float32(p.Y) + 0.85) * core.TileSize
 }
 
-// world draws the map. Part of the current tick has passed.
-func (v *view) world(w *core.World, part float32) {
-	v.land.draw(w)
+// follow moves the eye to where the game looks. Only whole pixels of the pictures.
+func (v *view) follow(p *core.Play, dt float32) {
+	way := rl.Vector2{X: float32(p.View.X) - v.eye.X, Y: float32(p.View.Y) - v.eye.Y}
+	if far := way.X*way.X + way.Y*way.Y; far > 400*400 || far < 2 {
+		v.eye = rl.Vector2{X: float32(p.View.X), Y: float32(p.View.Y)}
+		return
+	}
+	part := min(dt*20, 1)
+	v.eye = rl.Vector2{X: v.eye.X + way.X*part, Y: v.eye.Y + way.Y*part}
+}
+
+// shows reports whether something at a point of the map is on the screen, or nearly.
+func (v *view) shows(x, y float32) bool {
+	const edge = 70
+	return x > v.eye.X-edge && y > v.eye.Y-edge && x < v.eye.X+core.ScreenWidth+edge && y < v.eye.Y+core.StripTop+edge
+}
+
+// visible calls back for every tile on the screen, with some around it.
+func (v *view) visible(do func(p core.Place)) {
+	left, top := int(v.eye.X)/core.TileSize-1, int(v.eye.Y)/core.TileSize-1
+	for y := max(top, 0); y < min(top+16, core.Height); y++ {
+		for x := max(left, 0); x < min(left+23, core.Width); x++ {
+			do(core.Place{X: x, Y: y})
+		}
+	}
+}
+
+// world draws the map and what comes on top of it. Part of the current tick has passed.
+func (v *view) world(w *core.World, part float32, top func()) {
+	at := rl.Vector2{X: float32(math.Round(float64(v.eye.X))), Y: float32(math.Round(float64(v.eye.Y)))}
+	rl.BeginMode2D(rl.Camera2D{Target: at, Zoom: 1})
+	defer rl.EndMode2D()
+	defer top()
+	v.land.draw(w, rl.Rectangle{Width: core.Width * core.TileSize, Height: core.Height * core.TileSize})
 	if v.pace.Less < 2 {
 		v.waves(w)
 	}
 	v.coming(w)
 	v.stand = v.stand[:0]
-	for i := range w.Tiles {
-		v.tile(w, core.Place{X: i % core.Width, Y: i / core.Width})
-	}
+	v.visible(func(p core.Place) {
+		if w.Village.Sees(p) {
+			v.tile(w, p)
+		}
+	})
+	v.lairs(w, part)
 	x, y := feet(w.Village.Home)
 	camp := thing(bigCamp, x, y+4, 64)
 	camp.big, camp.alive = true, true
@@ -202,6 +250,11 @@ func (v *view) tile(w *core.World, p core.Place) {
 			s.health = int(100 * site.Done())
 		}
 		v.add(s)
+	case core.LairThing: // it belongs to its lair
+	case core.RuinThing:
+		s := thing(bigRuin, x, y+4, 56)
+		s.big = true
+		v.add(s)
 	case core.HutThing, core.StatueThing:
 		s := thing(bigHut, x, y+4, 52)
 		if t.Thing == core.StatueThing {
@@ -219,15 +272,15 @@ func (v *view) tile(w *core.World, p core.Place) {
 
 // waves are glints that come and go on the sea.
 func (v *view) waves(w *core.World) {
-	for i := range w.Tiles {
-		x, y := i%core.Width, i/core.Width
-		if w.Tiles[i].Ground != core.Sea {
-			continue
+	v.visible(func(p core.Place) {
+		x, y := p.X, p.Y
+		if w.At(p).Ground != core.Sea || !w.Village.Sees(p) {
+			return
 		}
 		turn := v.time*0.25 + hash(x, y, 31)
 		round := int(turn)
 		if hash(x, y, 32+round) > 0.6 {
-			continue
+			return
 		}
 		strength := float32(math.Sin(float64(turn-float32(round)) * math.Pi))
 		px := float32(x*core.TileSize) + 20*hash(x, y, 50+round) + 6*(turn-float32(round))
@@ -235,7 +288,7 @@ func (v *view) waves(w *core.World) {
 		glint := rl.Fade(surf, 0.45*strength)
 		rl.DrawRectangleRec(rl.Rectangle{X: px, Y: py, Width: 8, Height: 2}, glint)
 		rl.DrawRectangleRec(rl.Rectangle{X: px + 6, Y: py + 2, Width: 6, Height: 2}, glint)
-	}
+	})
 }
 
 // people walk smoothly between the tiles. Above them stands what they are after.
@@ -319,14 +372,46 @@ func (v *view) raid(w *core.World, part float32) {
 	if r.Ship == nil {
 		return
 	}
-	x, y := feet(*r.Ship)
-	ship := thing(bigShip, x, y+4+2*float32(math.Sin(float64(v.time)*2)), 0)
-	ship.big = true
-	v.add(ship)
-	for _, m := range r.Robots {
+	if !w.Overland() {
+		x, y := feet(*r.Ship)
+		ship := thing(bigShip, x, y+4+2*float32(math.Sin(float64(v.time)*2)), 0)
+		ship.big = true
+		v.add(ship)
+	}
+	v.beasts(w, r.Robots, part)
+}
+
+// lairs adds the homes of the enemies and who lives there.
+func (v *view) lairs(w *core.World, part float32) {
+	for _, l := range w.Lairs {
+		v.beasts(w, l.Beasts, part)
+		if !w.Village.Sees(l.At) {
+			continue
+		}
+		x, y := feet(l.At)
+		s := thing(bigDen+int(l.Kind), x, y+4, 60)
+		s.big = true
+		if l.Health < 100 {
+			s.health = l.Health
+		}
+		v.add(s)
+	}
+}
+
+var beastCells = [...]int{core.Machine: cellRobot, core.Orc: cellOrc, core.Wolf: cellWolf}
+
+// beasts adds the enemies, as far as somebody can see them.
+func (v *view) beasts(w *core.World, all []core.Robot, part float32) {
+	for _, m := range all {
+		if !w.Village.Sees(m.At) {
+			continue
+		}
 		x, y, foot := v.between(m.From, m.At, m.Step, m.Long, part)
-		s := thing(cellRobot+foot, x+float32(m.ID*5%11)-5, y+float32(m.ID*7%9)-6, 34)
-		s.alive, s.health = true, m.Health
+		s := thing(beastCells[m.Kind]+foot, x+float32(m.ID*5%11)-5, y+float32(m.ID*7%9)-6, 34)
+		s.alive = true
+		if full := m.Full(); m.Health < full || m.Kind == core.Machine {
+			s.health = 100 * m.Health / full
+		}
 		if m.Ore > 0 {
 			s.carries = cellOre
 		} else if m.Fruit > 0 {
@@ -361,16 +446,19 @@ func health(x, y float32, part int) {
 // clouds are shadows that the wind carries over the map.
 func (v *view) clouds(wind core.Wind) {
 	const wide = core.Width*core.TileSize + 240
-	for i := range 3 {
+	for i := range 24 {
 		speed := float32(6 + 3*i)
 		if wind == core.East || wind == core.West {
 			speed *= 2
 		}
-		x := float32(math.Mod(float64(v.time*speed)+float64(i*290), wide)) - 120
+		x := float32(math.Mod(float64(v.time*speed)+float64(i*733), wide)) - 120
 		if wind == core.West {
 			x = core.Width*core.TileSize - x
 		}
-		y := float32(70 + i*120)
+		y := float32((70 + i*167) % (core.Height * core.TileSize))
+		if !v.shows(x, y) {
+			continue
+		}
 		rl.DrawEllipse(int32(x), int32(y), 90, 30, rl.Fade(ink, 0.10))
 		rl.DrawEllipse(int32(x)+40, int32(y)-16, 60, 26, rl.Fade(ink, 0.10))
 	}
@@ -408,7 +496,7 @@ func (v *view) bar(g *core.Game) {
 	color = faint
 	notes := []string{p.World.Village.Summary()}
 	if seconds, coming := p.World.Raid.Coming(p.World.Tick); coming {
-		notes, color = append(notes, "Schiff "+strconv.Itoa(seconds)+" s"), alarm
+		notes, color = append(notes, "Angriff "+strconv.Itoa(seconds)+" s"), alarm
 	} else if wind := p.World.Wind.String(); wind != "" {
 		notes = append(notes, wind)
 	}
@@ -483,7 +571,7 @@ func (v *view) heading(g *core.Game) {
 		centered(g.Heading(), middle, 16, large, gold)
 		y := int32(56)
 		for _, c := range controls {
-			if onlyTouch() && c.touch == "" {
+			if onlyTouch() && c.touch == "" || showsKeys && c.touch == "Karte ziehen" {
 				continue
 			}
 			if showsKeys {
@@ -530,13 +618,14 @@ type control struct {
 }
 
 var controls = []control{
-	{nil, "Pfeile, Tippen", "Karte", "Hand über die Karte bewegen"},
+	{nil, "Pfeile, Maus", "Karte tippen", "Hand bewegen"},
+	{nil, "Maus ziehen", "Karte ziehen", "Karte verschieben"},
 	{[]string{"L1"}, "Q", "Feld Kraft", "Kraft der linken Hand wirken"},
 	{[]string{"R1"}, "E", "Feld Stoff", "Stoff der rechten Hand legen"},
-	{[]string{"L2", "X"}, "1", "Ganz links", "Andere Kraft"},
-	{[]string{"R2", "Y"}, "2", "Ganz rechts", "Anderer Stoff"},
-	{[]string{"A"}, "Enter", "", "Bestätigen, letzte Hand noch einmal"},
-	{[]string{"B"}, "Esc", "", "Zurück"},
+	{[]string{"L2", "R2"}, "1 und 2", "Ganz außen", "Andere Kraft, anderer Stoff"},
+	{[]string{"A", "B"}, "Enter, Esc", "", "Bestätigen, zurück"},
+	{[]string{"X"}, "Tab", "Zeichen am Rand", "Zu Wunsch, Feind oder Lager"},
+	{[]string{"Y"}, "M", "Pausenmenü", "Weltkarte"},
 	{[]string{"Start"}, "P", "Mitte unten", "Pause"},
 	{[]string{"Select"}, "T", "Pausenmenü", "Tempo der Zeit"},
 }

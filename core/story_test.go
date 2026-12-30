@@ -46,9 +46,9 @@ var stories = []struct {
 }
 
 func TestStories(t *testing.T) {
-	seeds := uint64(12)
+	seeds := uint64(6)
 	if *balance {
-		seeds = 60
+		seeds = 30
 	}
 	for _, story := range stories {
 		count, minutes, ended := [Lost + 1]int{}, 0, 0

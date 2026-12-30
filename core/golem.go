@@ -30,7 +30,7 @@ type Golem struct {
 func (g Golem) describe() string {
 	s := g.Clay.String()
 	if g.Fights {
-		return s + " kämpft"
+		return s + " zieht in den Kampf"
 	}
 	return s + " bewacht das Lager"
 }
@@ -146,6 +146,9 @@ func (w *World) guard(g *Golem) {
 	if t.Fire > 0 && g.Age%2 == 0 || g.Clay == OfOre && t.Wet > burnWet && g.Age%6 == 0 {
 		g.Health--
 	}
+	if g.At.far(w.Village.Home) <= 3 && g.Age%golemHeals == 0 && len(w.Raid.Robots) == 0 {
+		g.Health = min(g.Health+1, full)
+	}
 	if g.Step > 0 {
 		g.Step--
 		return
@@ -168,18 +171,27 @@ func (w *World) guard(g *Golem) {
 func (w *World) post(g *Golem) Place {
 	home := w.Village.Home
 	var foe *Robot
-	for i := range w.Raid.Robots {
-		m := &w.Raid.Robots[i]
-		if m.At.far(home) <= golemReach[g.Clay] && (foe == nil || m.At.far(g.At) < foe.At.far(g.At)) {
+	w.foes(func(m *Robot) {
+		if (m.At.far(home) <= golemReach[g.Clay] || m.At.far(g.At) <= golemSight) && (foe == nil || m.At.far(g.At) < foe.At.far(g.At)) {
 			foe = m
 		}
-	}
+	})
 	if g.Fights = foe != nil; g.Fights {
 		if foe.At.far(g.At) <= 1 {
 			foe.Health, g.Wait = foe.Health-golemHit[g.Clay], golemBeat
 			return g.At
 		}
 		if step, _, found := w.route(g.At, g.ID, func(q Place) bool { return q.far(foe.At) <= 1 }); found {
+			return step
+		}
+	}
+	if l := w.campaign(); l != nil && g.Clay == OfOre && g.Health > golemTired {
+		g.Fights = true
+		if g.At.far(l.At) <= 1 {
+			l.Health, g.Wait = l.Health-golemHit[g.Clay]/4, golemBeat
+			return g.At
+		}
+		if step, _, found := w.route(g.At, g.ID, func(q Place) bool { return q.far(l.At) <= 1 }); found {
 			return step
 		}
 	}

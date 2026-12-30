@@ -5,6 +5,10 @@ package core
 
 // Cast uses a force at p and says what happened.
 func (w *World) Cast(f Force, p Place) string {
+	if w.At(p).Thing == LairThing && f != Air {
+		w.shake(p, [...]int{Water: 0, Earth: shakeEarth, Fire: shakeFire}[f])
+		return sayLair
+	}
 	say := w.cast(f, p)
 	if w.grant() {
 		return sayThanks

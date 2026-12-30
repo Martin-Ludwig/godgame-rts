@@ -10,6 +10,7 @@ type Input struct {
 	Force, Matter         bool // use a hand
 	NextForce, NextMatter bool // put something else into it
 	Faster                bool // change the pace of time
+	Jump, Atlas           bool // to what needs the god, and the map of the world
 
 	Tap   *Point // a finger that came down just now
 	Touch *Point // where it is as long as it stays

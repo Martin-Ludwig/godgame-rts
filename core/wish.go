@@ -115,7 +115,7 @@ func (w *World) need(kind WishKind) (Place, bool) {
 	case RainWish:
 		return w.pick(1, roam)(func(p Place) bool { return w.sensible(kind, p) })
 	case SeedWish:
-		if trees, _ := w.Count(); trees > enoughTrees {
+		if w.grove() > enoughTrees {
 			return v.Home, false
 		}
 		return w.plot(2, 5)
@@ -133,6 +133,17 @@ func (w *World) need(kind WishKind) (Place, bool) {
 	return v.Home, false
 }
 
+// grove counts the trees around the camp.
+func (w *World) grove() int {
+	trees := 0
+	for i, t := range w.Tiles {
+		if t.Plant == Tree && (Place{i % Width, i / Width}).far(w.Village.Home) <= roam {
+			trees++
+		}
+	}
+	return trees
+}
+
 // sensible reports whether a wish can still be granted at its place.
 func (w *World) sensible(kind WishKind, p Place) bool {
 	t := w.At(p)
@@ -145,6 +156,18 @@ func (w *World) sensible(kind WishKind, p Place) bool {
 func (w *World) free(p Place) bool {
 	t := w.At(p)
 	return t.Ground == Meadow && t.Plant == NoPlant && t.Thing == NoThing && t.Fire == 0 && p != w.Village.Home
+}
+
+// garden is the free place closest to the camp, where the hand begins.
+func (w *World) garden() Place {
+	home := w.Village.Home
+	best := home
+	for i := range w.Tiles {
+		if p := (Place{i % Width, i / Width}); w.free(p) && (best == home || p.far(home) < best.far(home)) {
+			best = p
+		}
+	}
+	return best
 }
 
 // plot finds free land that far from the camp.

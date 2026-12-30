@@ -4,8 +4,8 @@ import "slices"
 
 // Width and Height are the size of the map in tiles.
 const (
-	Width  = 20
-	Height = 12
+	Width  = 60
+	Height = 36
 )
 
 type (
@@ -37,6 +37,8 @@ const (
 	SiteThing   // here the people build
 	HutThing
 	StatueThing
+	RuinThing
+	LairThing
 )
 
 const (
@@ -70,6 +72,12 @@ type Place struct{ X, Y int }
 // far is the number of steps between two places without obstacles.
 func (p Place) far(q Place) int { return max(p.X-q.X, q.X-p.X) + max(p.Y-q.Y, q.Y-p.Y) }
 
+// within reports whether q lies in a circle around p.
+func (p Place) within(q Place, radius int) bool {
+	dx, dy := p.X-q.X, p.Y-q.Y
+	return dx*dx+dy*dy <= radius*radius+radius
+}
+
 func (p Place) inside() bool { return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height }
 
 func (p Place) plus(d Place) Place { return Place{p.X + d.X, p.Y + d.Y} }
@@ -90,6 +98,9 @@ type World struct {
 	Cloud     *Cloud `json:"cloud,omitempty"`
 	NextCloud int    `json:"nextCloud,omitempty"`
 	Bolt      Bolt   `json:"bolt"`
+	Lairs     []Lair `json:"lairs,omitempty"`
+	Finds     []Find `json:"finds,omitempty"`
+	Fallen    bool   `json:"fallen,omitempty"` // the fortress of the machines
 
 	Outcome Outcome `json:"outcome,omitempty"`
 
@@ -99,11 +110,24 @@ type World struct {
 // NewWorld makes an island. The same seed always gives the same one.
 func NewWorld(seed uint64) *World {
 	w := &World{Seed: seed}
+	w.raise()
+	middle := w.At(Place{Width / 2, Height / 2}) // here the player starts
+	*middle = Tile{Ground: Meadow, Wet: burnWet}
+	w.settle()
+	w.connect()
+	w.populate()
+	w.Raid.Lands = firstRaid
+	w.NextCloud, w.Village.NextWish = firstCloud, firstWish
+	return w
+}
+
+// raise makes the land.
+func (w *World) raise() {
 	var heights [Height * Width]float64
 	for i := range heights { // high in the middle and low at the edge, with hills from the noise
 		x, y := i%Width, i/Width
 		dx, dy := float64(2*x+1)/Width-1, float64(2*y+1)/Height-1
-		heights[i] = (w.noise(x, y)-0.5)*1.1 - (dx*dx+dy*dy)*0.85
+		heights[i] = (w.noise(x, y, 4)-0.5)*0.9 + (w.noise(x, y, 11)-0.5)*0.9 - (dx*dx+dy*dy)*0.85
 	}
 	// Every island has the same share of each ground, only the shape differs.
 	sorted := heights
@@ -135,12 +159,6 @@ func NewWorld(seed uint64) *World {
 			}
 		}
 	}
-	middle := w.At(Place{Width / 2, Height / 2}) // here the player starts
-	*middle = Tile{Ground: Meadow, Wet: burnWet}
-	w.settle()
-	w.Raid.Lands = firstRaid
-	w.NextCloud, w.Village.NextWish = firstCloud, firstWish
-	return w
 }
 
 // At returns the tile at p, which must lie on the map.
@@ -159,11 +177,10 @@ func (w *World) chance(p Place, salt int) float64 {
 	return float64(h>>11) / (1 << 53)
 }
 
-// noise is smooth from tile to tile: values on a grid of four tiles, blended between.
-func (w *World) noise(x, y int) float64 {
-	const cell = 4
-	corner := func(i, j int) float64 { return w.chance(Place{x/cell + i, y/cell + j}, 0) }
-	fx, fy := float64(x%cell)/cell, float64(y%cell)/cell
+// noise is smooth from tile to tile: values on a grid of cells, blended between.
+func (w *World) noise(x, y, cell int) float64 {
+	corner := func(i, j int) float64 { return w.chance(Place{x/cell + i, y/cell + j}, 1000*(cell-4)) }
+	fx, fy := float64(x%cell)/float64(cell), float64(y%cell)/float64(cell)
 	top := corner(0, 0)*(1-fx) + corner(1, 0)*fx
 	low := corner(0, 1)*(1-fx) + corner(1, 1)*fx
 	return top*(1-fy) + low*fy
@@ -191,6 +208,7 @@ func (w *World) Step() {
 	w.live()
 	w.stand()
 	w.attack()
+	w.lurk()
 }
 
 func (w *World) dry(p Place) {

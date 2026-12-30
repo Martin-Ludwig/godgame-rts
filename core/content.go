@@ -46,7 +46,7 @@ func (m Matter) String() string { return [...]string{"Samen", "Boden", "Stein", 
 func (g Ground) String() string { return [...]string{"Meer", "Sand", "Wiese", "Fels"}[g] }
 func (p Plant) String() string  { return [...]string{"", "Samen", "Keimling", "Baum"}[p] }
 func (t Thing) String() string {
-	return [...]string{"", "Stein", "Erz", "Quelle", "Baustelle", "Hütte", "Statue"}[t]
+	return [...]string{"", "Stein", "Erz", "Quelle", "Baustelle", "Hütte", "Statue", "Ruine", "Lager der Feinde"}[t]
 }
 func (w Wind) String() string {
 	return [...]string{"", "Wind: Ost", "Wind: Süd", "Wind: West", "Wind: Nord"}[w]
@@ -78,8 +78,12 @@ const (
 	full = 100
 
 	settlers   = 6
-	mostPeople = 15
+	townPeople = 15 // children are born up to here, every hut has room for more
+	hutPeople  = 2
+	mostPeople = 27
 	sight      = 3 // tiles that somebody sees and remembers
+	farSight   = 4 // up to here the mist lifts
+	arrival    = 7 // so far around the camp there is none from the start
 	signSight  = 7 // from so far a deed of the god is noticed
 	roam       = 6 // nobody goes farther from home without a reason
 
@@ -124,7 +128,7 @@ const (
 	joyTime     = 4 * TicksPerSecond
 	buildTime   = 16 * TicksPerSecond // for one alone
 	mostHuts    = 4
-	enoughTrees = 40
+	enoughTrees = 25
 	statueEvery = 3 // granted wishes for a statue, and for every time that it grows
 	mostPraise  = 3
 )
@@ -153,6 +157,41 @@ var (
 	golemTime  = [...]int{OfStone: 8, OfOre: 6}
 	golemHit   = [...]int{OfStone: 20, OfOre: 26}
 	golemReach = [...]int{OfStone: 6, OfOre: 12} // tiles from the camp in which they fight
+)
+
+func (b Beast) String() string { return [...]string{"Maschine", "Ork", "Wolf"}[b] }
+
+func (k LairKind) String() string {
+	return [...]string{"Wolfsbau", "Orklager der Elfen", "Festung der Maschinen"}[k]
+}
+
+// The numbers of the lairs: wolves, orcs, fortress.
+const (
+	whelpTime  = 60 * TicksPerSecond
+	beastSight = 5
+	shakeTime  = 3 * TicksPerSecond
+	shakeFire  = 24
+	shakeEarth = 15
+	lairStore  = 6
+	ruinStore  = 5
+	golemSight = 4
+	golemTired = 40 // below that a golem goes home
+	golemHeals = 8
+	shipFar    = 30
+)
+
+var (
+	beastOf       = [...]Beast{WolfDen: Wolf, OrcCamp: Orc, Fortress: Machine}
+	mostBeasts    = [...]int{WolfDen: 3, OrcCamp: 4, Fortress: 6}
+	beastHealth   = [...]int{WolfDen: 40, OrcCamp: 65, Fortress: 100}
+	beastHit      = [...]int{WolfDen: 9, OrcCamp: 13, Fortress: 15}
+	beastTime     = [...]int{WolfDen: 3, OrcCamp: 5, Fortress: 7}
+	beastReach    = [...]int{WolfDen: 6, OrcCamp: 7, Fortress: 7}
+	golemsAgainst = [...]int{WolfDen: 1, OrcCamp: 2, Fortress: 5}
+
+	newsLair = [...]string{WolfDen: "Ein Wolfsbau!", OrcCamp: "Ein Orklager der Elfen!", Fortress: "Die Festung der Maschinen!"}
+	newsFell = [...]string{WolfDen: "Der Wolfsbau ist leer", OrcCamp: "Das Orklager ist gefallen", Fortress: "Die Festung ist gefallen"}
+	newsFind = [...]string{Strays: "Verirrte schließen sich an", Ruin: "Vorräte in einer Ruine", Relic: "Ein altes Bild von dir"}
 )
 
 // The numbers of the machine people.
@@ -184,7 +223,7 @@ const (
 )
 
 func (d Duty) String() string {
-	return [...]string{"marschiert", "holt Erz", "plündert", "greift an", "zieht ab"}[d]
+	return [...]string{"marschiert", "holt Erz", "plündert", "greift an", "zieht ab", "lauert"}[d]
 }
 
 // What the game answers.
@@ -209,6 +248,8 @@ const (
 	sayOre     = "Erz liegt da"
 	saySunk    = "Es versinkt im Meer"
 	sayBurning = "Hier brennt es"
+	sayMist    = "Hier sieht dich noch niemand"
+	sayLair    = "Das Lager der Feinde bebt"
 	sayThanks  = "Dein Volk dankt dir"
 	sayStart   = "Dein Volk sucht Wasser und Nahrung"
 
@@ -231,9 +272,11 @@ const (
 	newsCloud       = "Eine Regenwolke zieht auf"
 	newsStorm       = "Ein Gewitter zieht auf"
 	newsBolt        = "Ein Blitz setzt einen Baum in Brand"
-	newsBoltHits    = "Ein Blitz trifft eine Maschine"
+	newsBoltHits    = "Ein Blitz trifft einen Feind"
 
 	newsShip    = "Ein Schiff der Maschinenmenschen!"
+	newsMarch   = "Die Maschinen rüsten zum Angriff"
+	newsLeft    = "Die Maschinen marschieren los"
 	newsLanded  = "Die Maschinen landen"
 	newsAground = "Das Schiff ist gestrandet"
 	newsNoBeach = "Das Schiff findet keinen Strand"
@@ -261,7 +304,6 @@ const (
 	textPeople   = "Volk "
 	textGolems   = ", Golems "
 	textStore    = ", Vorrat "
-	textRobot    = "Maschine"
 	textShip     = "Schiff der Maschinenmenschen"
 	textOf       = " von "
 	textLeft     = " Maschinen übrig"
@@ -274,6 +316,9 @@ const (
 	textGoal     = "Dein Ziel"
 	textBegin    = "Beginnen"
 	textFreePlay = "Weiter zuschauen"
+	textSeen     = "Entdeckt: "
+	textAtlas    = "Weltkarte"
+	textMist     = "Unbekanntes Land"
 	textPace     = "Tempo: "
 )
 
@@ -285,9 +330,9 @@ func (m Matter) Next() Matter { return (m + 1) % matters }
 
 // GoalLines explain how a world is won and lost.
 var GoalLines = []string{
-	"Bring dein Volk gegen die Maschinenmenschen durch.",
+	"Erkunde mit deinem Volk eine Welt voller Feinde.",
 	"Goldene Ringe zeigen Wünsche. Erfülle sie.",
-	"Krieg: Zerstöre alle 20 Maschinen.",
+	"Krieg: Nimm die Festung ein oder zerstöre 20 Maschinen.",
 	"Frieden: Lass 12 Maschinen nur mit Erz abziehen.",
 	"Verloren: Das Lager fällt oder niemand lebt mehr.",
 }

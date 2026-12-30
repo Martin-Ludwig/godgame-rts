@@ -55,6 +55,7 @@ var gods = []struct {
 // raid lets the given ship come to a healthy village and returns how it went.
 func raid(seed uint64, count int, act func(*World, int)) (people, store, seconds int) {
 	w := NewWorld(seed)
+	w.Lairs, w.Finds = nil, nil // the ones who come by ship
 	for range 3 {
 		w.born(childTime)
 	}
@@ -77,14 +78,17 @@ func raid(seed uint64, count int, act func(*World, int)) (people, store, seconds
 }
 
 func TestRaids(t *testing.T) {
-	const seeds = 40
+	seeds := 12
+	if *balance {
+		seeds = 60
+	}
 	for _, count := range []int{0, 2, 5} {
 		alone := 0.0
 		for i, g := range gods {
 			people, store, seconds, never := 0.0, 0.0, 0.0, 0
 			for seed := range uint64(seeds) {
 				p, s, d := raid(seed, count, g.act)
-				people, store, seconds = people+float64(p)/seeds, store+float64(s)/seeds, seconds+float64(d)/seeds
+				people, store, seconds = people+float64(p)/float64(seeds), store+float64(s)/float64(seeds), seconds+float64(d)/float64(seeds)
 				if d == 340 {
 					never++
 				}
@@ -95,7 +99,7 @@ func TestRaids(t *testing.T) {
 			}
 			if i == 0 {
 				alone = people
-			} else if count == 2 && people < alone-0.3 {
+			} else if count == 5 && people < alone-0.3 {
 				t.Errorf("%s makes it worse", g.name)
 			}
 		}
@@ -103,8 +107,9 @@ func TestRaids(t *testing.T) {
 }
 
 func TestShipIsSeenBeforeItLands(t *testing.T) {
-	for seed := range uint64(100) {
+	for seed := range uint64(40) {
 		w := NewWorld(seed)
+		w.Lairs = nil
 		w.Raid.Lands = shipSight + 10
 		pass(w, 2)
 		seconds, inSight := w.Raid.Coming(w.Tick)

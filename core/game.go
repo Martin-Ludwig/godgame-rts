@@ -25,12 +25,14 @@ const (
 	ControlsScreen // explains the buttons
 	GoalScreen     // before a new world
 	EndScreen      // the story is over
+	AtlasScreen    // the whole world
 )
 
 // Play is the world and what the player holds.
 type Play struct {
 	World  *World
 	Cursor Place
+	View   Point // the upper left corner of the screen on the map, in pixels
 	Force  Force
 	Matter Matter
 
@@ -40,6 +42,8 @@ type Play struct {
 
 	Deed    Deed // the last one, for the picture
 	repeat  repeater
+	drag    drag
+	jumped  int
 	rest    time.Duration // less than a tick
 	unsaved time.Duration
 	lead    bool // the right hand acted last
@@ -61,7 +65,6 @@ type Game struct {
 	SaveFailed bool // the last try to save
 
 	options Options
-	from    Screen // where the controls were opened
 	done    bool
 }
 
@@ -98,6 +101,14 @@ func (g *Game) Update(in Input, dt time.Duration) {
 	if g.Screen == TitleScreen {
 		g.offerUpdate()
 	}
+	if g.Screen == AtlasScreen && (in.Atlas || in.Tap != nil && AtlasArea.Contains(*in.Tap)) {
+		if in.Tap != nil {
+			g.Play.Cursor = Place{int(in.Tap.X-AtlasArea.X) / AtlasSize, int(in.Tap.Y-AtlasArea.Y) / AtlasSize}
+			g.Play.center(g.Play.Cursor)
+		}
+		g.resume()
+		return
+	}
 	if g.Menu != nil {
 		if in.Pause && g.Screen == PauseScreen {
 			g.resume()
@@ -108,6 +119,10 @@ func (g *Game) Update(in Input, dt time.Duration) {
 	}
 	if in.Pause || in.Back || in.Tap != nil && PauseArea.Contains(*in.Tap) {
 		g.openPause()
+		return
+	}
+	if in.Atlas {
+		g.openAtlas()
 		return
 	}
 	before := g.Play.World.Outcome
@@ -199,7 +214,9 @@ func (g *Game) Ending() (text, numbers string) {
 }
 
 func (g *Game) start() {
-	g.Play = &Play{Speed: 1, World: NewWorld(g.options.Seed()), Cursor: Place{Width / 2, Height / 2}}
+	w := NewWorld(g.options.Seed())
+	g.Play = &Play{Speed: 1, World: w, Cursor: w.garden()}
+	g.Play.center(w.Village.Home)
 	g.Play.say(sayStart)
 	g.Save()
 	g.show(GoalScreen, newMenu(menuBottom, g.resume, Button{Label: textBegin, do: g.resume}))
@@ -219,20 +236,16 @@ func (g *Game) openPause() {
 			g.openPause()
 			g.Menu.Selected = 1
 		}},
-		Button{Label: textControls, do: g.openControls},
+		Button{Label: textAtlas, do: g.openAtlas},
 		Button{Label: textMain, do: g.openTitle}))
 }
 
+func (g *Game) openAtlas() {
+	g.show(AtlasScreen, newMenu(ScreenHeight-12, g.resume, Button{Label: textBack, do: g.resume}))
+}
+
 func (g *Game) openControls() {
-	g.from = g.Screen
-	back := func() {
-		if g.from == PauseScreen {
-			g.openPause()
-		} else {
-			g.openTitle()
-		}
-	}
-	g.show(ControlsScreen, newMenu(ScreenHeight-12, back, Button{Label: textBack, do: back}))
+	g.show(ControlsScreen, newMenu(ScreenHeight-12, g.openTitle, Button{Label: textBack, do: g.openTitle}))
 }
 
 // Heading is what stands above a menu.
@@ -240,7 +253,7 @@ func (g *Game) Heading() string {
 	if g.Screen == EndScreen {
 		return endings[g.Play.World.Outcome].heading
 	}
-	return [...]string{Title, "", textPaused, textSure, textControls, textGoal}[g.Screen]
+	return [...]string{Title, "", textPaused, textSure, textControls, textGoal, "", textAtlas}[g.Screen]
 }
 
 func (p *Play) update(in Input, dt time.Duration) {
@@ -250,10 +263,12 @@ func (p *Play) update(in Input, dt time.Duration) {
 	step := p.repeat.steps(in, dt)
 	p.Cursor.X = min(max(p.Cursor.X+step.X, 0), Width-1)
 	p.Cursor.Y = min(max(p.Cursor.Y+step.Y, 0), Height-1)
-	for _, at := range [...]*Point{in.Tap, in.Touch} {
-		if at != nil && MapArea.Contains(*at) {
-			p.Cursor = placeAt(*at)
-		}
+	if step != (Place{}) {
+		p.follow()
+	}
+	p.touch(in)
+	if in.Jump {
+		p.jump()
 	}
 
 	pressed := func(area Rect) bool { return in.Tap != nil && area.Contains(*in.Tap) }
@@ -266,6 +281,10 @@ func (p *Play) update(in Input, dt time.Duration) {
 	force, matter := in.Force || pressed(ForceArea), in.Matter || pressed(MatterArea)
 	if in.Confirm { // the hand that acted last does it again, at first the one with the seeds
 		force, matter = force || p.Deed.No > 0 && !p.lead, matter || p.Deed.No == 0 || p.lead
+	}
+	if (force || matter) && !p.World.Village.Sees(p.Cursor) {
+		p.say(sayMist)
+		force, matter = false, false
 	}
 	if force {
 		p.act(false, p.World.Cast(p.Force, p.Cursor))
@@ -306,10 +325,20 @@ func (p *Play) say(s string) { p.Message, p.Fresh = s, messageTime }
 
 // Describe says in words what is at the cursor, so nobody has to tell colors apart.
 func (p *Play) Describe() string {
-	for _, m := range p.World.Raid.Robots {
+	if !p.World.Village.Sees(p.Cursor) {
+		return textMist
+	}
+	foe := ""
+	p.World.foes(func(m *Robot) {
 		if m.At == p.Cursor {
-			return m.describe()
+			foe = m.describe()
 		}
+	})
+	if foe != "" {
+		return foe
+	}
+	if l := p.World.lairAt(p.Cursor); l != nil {
+		return l.Kind.String() + ", " + strconv.Itoa(max(l.Health, 0)) + "%"
 	}
 	for _, g := range p.World.Village.Golems {
 		if g.At == p.Cursor {

@@ -16,6 +16,7 @@ const (
 	grain  = core.TileSize / 2 // pixels of the land along a tile, each is shown twice as large
 	landW  = core.Width * grain
 	landH  = core.Height * grain
+	patch  = 256
 	border = 6 // pixels around a tile that its colors depend on
 	inside = grain + 2*border
 
@@ -24,14 +25,15 @@ const (
 	rockStep   = 2.5
 	cliff      = 5 // pixels that a rock stands above the meadow
 
-	mostPaint = 10 // tiles in one picture, the others follow in the next
+	mostPaint = 14 // tiles in one picture, the others follow in the next
 )
 
 // look is all of a tile that its picture depends on.
 type look struct {
-	ground       core.Ground
-	wet          int8
-	puddle, dark bool
+	ground core.Ground
+	wet    int8
+	puddle bool
+	unseen uint8 // 0: the people were there, 1: they see it from afar, 2: mist
 }
 
 type terrain struct {
@@ -39,28 +41,31 @@ type terrain struct {
 	looks   [core.Width * core.Height]look
 	depth   [core.Width * core.Height]float32 // of the sea, by the distance to the land
 	dirty   [core.Width * core.Height]bool
-	next    int // where the search for dirty tiles goes on
-	bend    [2][landW * landH]float32
-	spots   [landW * landH]float32 // rough noise, -1 to 1
+	next    int                       // where the search for dirty tiles goes on
+	bend    [2][patch * patch]float32 // the noise repeats after a patch
+	spots   [patch * patch]float32    // rough, -1 to 1
 	pixels  [grain * grain]rl.Color
 	texture rl.Texture2D
 }
 
 func newTerrain() *terrain {
 	t := &terrain{}
-	for y := range landH {
-		for x := range landW {
-			i, fx, fy := y*landW+x, float32(x), float32(y)
-			t.bend[0][i] = 0.27*noise(fx/13, fy/13, 1) + 0.09*noise(fx/5, fy/5, 2)
-			t.bend[1][i] = 0.27*noise(fx/13, fy/13, 3) + 0.09*noise(fx/5, fy/5, 4)
-			t.spots[i] = 0.6*noise(fx/11, fy/9, 5) + 0.4*noise(fx/4, fy/3.4, 6)
+	for y := range patch {
+		for x := range patch {
+			i := y*patch + x
+			n := func(cells, salt int) float32 { // so many along a patch
+				return noise(float32(x)*float32(cells)/patch, float32(y)*float32(cells)/patch, cells, salt)
+			}
+			t.bend[0][i] = 0.27*n(20, 1) + 0.09*n(50, 2)
+			t.bend[1][i] = 0.27*n(20, 3) + 0.09*n(50, 4)
+			t.spots[i] = 0.6*n(25, 5) + 0.4*n(66, 6)
 		}
 	}
 	return t
 }
 
 // draw paints what has changed and shows the land.
-func (t *terrain) draw(w *core.World) {
+func (t *terrain) draw(w *core.World, to rl.Rectangle) {
 	if t.texture.ID == 0 {
 		image := rl.GenImageColor(landW, landH, ink)
 		t.texture = rl.LoadTextureFromImage(image)
@@ -88,8 +93,7 @@ func (t *terrain) draw(w *core.World) {
 			break
 		}
 	}
-	rl.DrawTexturePro(t.texture, rl.Rectangle{Width: landW, Height: landH},
-		rl.Rectangle{Width: core.Width * core.TileSize, Height: core.Height * core.TileSize}, rl.Vector2{}, 0, rl.White)
+	rl.DrawTexturePro(t.texture, rl.Rectangle{Width: landW, Height: landH}, to, rl.Vector2{}, 0, rl.White)
 }
 
 // notice compares the world with what was painted. A tile shines into its neighbors.
@@ -97,7 +101,12 @@ func (t *terrain) notice(w *core.World) {
 	moved := false
 	for i := range w.Tiles {
 		tile, p := &w.Tiles[i], core.Place{X: i % core.Width, Y: i / core.Width}
-		now := look{tile.Ground, int8(tile.Wet / 8), tile.Puddle() && tile.Ground != core.Sea, !w.Village.Knows(p)}
+		now := look{ground: tile.Ground, wet: int8(tile.Wet / 8), puddle: tile.Puddle() && tile.Ground != core.Sea}
+		if !w.Village.Sees(p) {
+			now.unseen = 2
+		} else if !w.Village.Knows(p) {
+			now.unseen = 1
+		}
 		if now == t.looks[i] {
 			continue
 		}
@@ -139,7 +148,7 @@ type spot struct {
 }
 
 func (t *terrain) at(x, y int) spot {
-	i := min(max(y, 0), landH-1)*landW + min(max(x, 0), landW-1)
+	i := inPatch(x, y)
 	fx := (float32(x)+0.5)/grain - 0.5 + t.bend[0][i]
 	fy := (float32(y)+0.5)/grain - 0.5 + t.bend[1][i]
 	left, top := int(math.Floor(float64(fx))), int(math.Floor(float64(fy)))
@@ -147,6 +156,9 @@ func (t *terrain) at(x, y int) spot {
 	y0, y1 := min(max(top, 0), core.Height-1), min(max(top+1, 0), core.Height-1)
 	return spot{[4]int{y0*core.Width + x0, y0*core.Width + x1, y1*core.Width + x0, y1*core.Width + x1}, fx - float32(left), fy - float32(top)}
 }
+
+// inPatch is where the noise for a pixel stands.
+func inPatch(x, y int) int { return (y&(patch-1))*patch + x&(patch-1) }
 
 func (s spot) mix(a, b, c, d float32) float32 {
 	top, low := a+(b-a)*s.fx, c+(d-c)*s.fx
@@ -183,6 +195,8 @@ var (
 	lushGrass = rl.Color{R: 58, G: 122, B: 74, A: 255}
 	mountain  = rl.Color{R: 128, G: 126, B: 138, A: 255}
 	cliffSide = rl.Color{R: 74, G: 68, B: 86, A: 255}
+	fog       = rl.Color{R: 44, G: 42, B: 66, A: 255}
+	paleFog   = rl.Color{R: 66, G: 64, B: 92, A: 255}
 	pond      = rl.Color{R: 72, G: 134, B: 206, A: 255}
 )
 
@@ -191,6 +205,12 @@ func (t *terrain) paint(tx, ty int) {
 	var spots [inside * inside]spot
 	var heights [inside * inside]float32
 	x0, y0 := tx*grain-border, ty*grain-border
+	if t.hidden(tx, ty) {
+		for i := range t.pixels {
+			t.pixels[i] = t.mist(tx*grain+i%grain, ty*grain+i/grain)
+		}
+		return
+	}
 	for i := range heights {
 		spots[i] = t.at(x0+i%inside, y0+i/inside)
 		heights[i] = t.height(spots[i].steep())
@@ -202,8 +222,24 @@ func (t *terrain) paint(tx, ty int) {
 	}
 }
 
+// hidden reports whether nothing of a tile can be seen.
+func (t *terrain) hidden(tx, ty int) bool {
+	for y := max(ty-1, 0); y <= min(ty+1, core.Height-1); y++ {
+		for x := max(tx-1, 0); x <= min(tx+1, core.Width-1); x++ {
+			if t.looks[y*core.Width+x].unseen < 2 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (t *terrain) mist(x, y int) rl.Color {
+	return blend(fog, paleFog, steps(0.5+0.5*t.spots[inPatch(x/2, y)], 5))
+}
+
 func (t *terrain) color(x, y int, s spot, heights []float32, at int) rl.Color {
-	i := y*landW + x
+	i := inPatch(x, y)
 	h, rough, dot := heights[at], t.spots[i], hash(x, y, 9)
 	above := func(step float32, far int) int { // how far above a higher place begins, 0 for none
 		for k := 1; k <= far; k++ {
@@ -231,10 +267,7 @@ func (t *terrain) color(x, y int, s spot, heights []float32, at int) rl.Color {
 			c = wetBeach
 		}
 	case h >= rockStep:
-		slope := float32(0)
-		if x > 0 && y > 0 {
-			slope = rough - t.spots[i-landW-1]
-		}
+		slope := rough - t.spots[inPatch(x-1, y-1)]
 		c = shade(mountain, steps(0.5+slope*1.3, 6)*0.5-0.25+0.05*(dot-0.5))
 		if heights[at-inside] < rockStep || heights[at-1] < rockStep {
 			c = shade(mountain, 0.32) // the edge that catches the light
@@ -280,8 +313,15 @@ func (t *terrain) color(x, y int, s spot, heights []float32, at int) rl.Color {
 			c = shade(c, -0.25) // its shadow
 		}
 	}
-	dark := s.mix(share(t.looks[s.tiles[0]].dark), share(t.looks[s.tiles[1]].dark), share(t.looks[s.tiles[2]].dark), share(t.looks[s.tiles[3]].dark))
-	return blend(c, ink, 0.42*smooth(dark)) // the god sees everything, the people do not
+	unseen := func(from uint8) float32 {
+		u := func(i int) float32 { return share(t.looks[s.tiles[i]].unseen >= from) }
+		return s.mix(u(0), u(1), u(2), u(3))
+	}
+	c = blend(c, ink, 0.3*smooth(unseen(1))) // seen from afar only
+	if hidden := unseen(2); hidden > 0 {
+		c = blend(c, t.mist(x, y), smooth(1.5*hidden+0.3*rough))
+	}
+	return c
 }
 
 func abs(a int) int { return max(a, -a) }
@@ -316,9 +356,10 @@ func hash(x, y, salt int) float32 {
 	return float32((h^h>>16)&0xffff) / 0xffff
 }
 
-// noise goes smoothly from place to place, from -1 to 1.
-func noise(x, y float32, salt int) float32 {
+// noise goes smoothly from cell to cell, from -1 to 1, and begins again after so many.
+func noise(x, y float32, cells, salt int) float32 {
 	x0, y0 := int(x), int(y)
+	x1, y1 := (x0+1)%cells, (y0+1)%cells
 	s := spot{fx: smooth(x - float32(x0)), fy: smooth(y - float32(y0))}
-	return 2*s.mix(hash(x0, y0, salt), hash(x0+1, y0, salt), hash(x0, y0+1, salt), hash(x0+1, y0+1, salt)) - 1
+	return 2*s.mix(hash(x0, y0, salt), hash(x1, y0, salt), hash(x0, y1, salt), hash(x1, y1, salt)) - 1
 }

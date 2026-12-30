@@ -29,10 +29,21 @@ const (
 	Loot
 	Hunt
 	Leave
+	Lurk
 )
 
-// Robot is one machine.
+// Beast is what kind of enemy somebody is.
+type Beast uint8
+
+const (
+	Machine Beast = iota
+	Orc
+	Wolf
+)
+
+// Robot is one machine, or another enemy.
 type Robot struct {
+	Kind   Beast `json:"kind,omitempty"`
 	ID     int   `json:"id"`
 	At     Place `json:"at"`
 	From   Place `json:"from"`
@@ -47,7 +58,17 @@ type Robot struct {
 }
 
 func (r Robot) describe() string {
-	return textRobot + " " + r.Duty.String() + ", " + strconv.Itoa(r.Health) + "%"
+	return r.Kind.String() + " " + r.Duty.String() + ", " + strconv.Itoa(100*r.Health/r.Full()) + "%"
+}
+
+// Full is its health when nothing has hurt it.
+func (r Robot) Full() int {
+	for kind, beast := range beastOf {
+		if beast == r.Kind {
+			return beastHealth[kind]
+		}
+	}
+	return full
 }
 
 // Slowed reports whether it is stuck in the mud.
@@ -55,7 +76,7 @@ func (r Robot) Slowed(w *World) bool { return w.At(r.At).Wet > burnWet }
 
 func (r *Raid) valid() bool {
 	for _, m := range r.Robots {
-		if !m.At.inside() || !m.From.inside() || m.Duty > Leave {
+		if !m.At.inside() || !m.From.inside() || m.Duty > Lurk {
 			return false
 		}
 	}
@@ -76,7 +97,7 @@ func (w *World) attack() {
 	switch {
 	case r.Ship == nil && w.Tick >= r.Lands-shipSight:
 		w.sight()
-	case r.Ship != nil && w.At(*r.Ship).Ground != Sea && !r.Landed: // the god raised the ground below it
+	case r.Ship != nil && w.At(*r.Ship).Ground != Sea && !w.Overland() && !r.Landed: // the god raised the ground below it
 		w.end(newsAground)
 	case r.Ship != nil && !r.Landed && w.Tick >= r.Lands:
 		w.land()
@@ -133,7 +154,7 @@ func (w *World) judge() {
 		w.Outcome = Lost
 	case r.Trust >= peaceTrust:
 		w.Outcome = Peace
-	case r.Broken >= machines:
+	case r.Broken >= machines || w.Fallen:
 		w.Outcome = War
 	default:
 		return
@@ -164,9 +185,23 @@ func (w *World) wait() {
 // sight brings a ship to a shore from which machines can walk to the camp.
 func (w *World) sight() {
 	r, best := &w.Raid, -1.0
+	walk := w.reach(w.Village.Home)
+	lands := func(p Place) bool {
+		for _, d := range around {
+			if n := p.plus(d); n.inside() && walk[n.Y*Width+n.X] > 0 {
+				return true
+			}
+		}
+		return false
+	}
+	f := w.fortress()
+	if f != nil && lands(f.At) { // on foot
+		at := f.At
+		r.Ship, best = &at, 1<<30
+	}
 	for i, t := range w.Tiles {
 		p := Place{i % Width, i / Width}
-		if t.Ground != Sea || w.beach(p) == p {
+		if best == 1<<30 || t.Ground != Sea || p.far(w.Village.Home) > shipFar || !lands(p) {
 			continue
 		}
 		if d := float64(p.far(w.Village.Home)) + w.chance(p, 50)*6; d > best {
@@ -178,7 +213,11 @@ func (w *World) sight() {
 		return
 	}
 	r.Lands = max(r.Lands, w.Tick+shipSight)
-	w.news = append(w.news, newsShip)
+	if best == 1<<30 {
+		w.news = append(w.news, newsMarch)
+	} else {
+		w.news = append(w.news, newsShip)
+	}
 }
 
 // beach is the land beside a ship from which the camp can be reached, stones do not
@@ -196,7 +235,10 @@ func (w *World) beach(ship Place) Place {
 	return ship
 }
 
-func (w *World) crushable(p Place) bool { return w.At(p).Ground != Sea && w.At(p).Fire == 0 }
+func (w *World) crushable(p Place) bool {
+	t := w.At(p)
+	return t.Ground != Sea && t.Fire == 0 && t.Thing != LairThing
+}
 
 func (w *World) land() {
 	r := &w.Raid
@@ -206,11 +248,16 @@ func (w *World) land() {
 		return
 	}
 	r.Landed = true
+	_, far, _ := w.search(at, 0, w.crushable, func(q Place) bool { return q == w.Village.Home })
 	for i := range min(firstRobots+r.Count, mostRobots, machines-r.Broken) {
-		r.Robots = append(r.Robots, Robot{ID: i, At: at, From: at, Health: full, Wait: i * 12})
+		r.Robots = append(r.Robots, Robot{ID: i, At: at, From: at, Health: full, Wait: i * 12, Age: -2 * robotTime * far})
 	}
 	r.Count++
-	w.news = append(w.news, newsLanded)
+	if w.Overland() {
+		w.news = append(w.news, newsLeft)
+	} else {
+		w.news = append(w.news, newsLanded)
+	}
 }
 
 func (w *World) drive(m *Robot) {
@@ -315,22 +362,21 @@ func (w *World) command(m *Robot) Place {
 
 // quake shakes the machines around a place where the god raises the ground.
 func (w *World) quake(at Place) {
-	for i := range w.Raid.Robots {
-		if m := &w.Raid.Robots[i]; m.At.far(at) <= 1 {
+	w.foes(func(m *Robot) {
+		if m.At.far(at) <= 1 {
 			m.Wait, m.Health = quakeTime, m.Health-5
 		}
-	}
+	})
 }
 
 // foe returns the nearest machine that somebody can see from here.
 func (w *World) foe(at Place) *Robot {
 	var near *Robot
-	for i := range w.Raid.Robots {
-		m := &w.Raid.Robots[i]
+	w.foes(func(m *Robot) {
 		if d := m.At.far(at); d <= foeSight && (near == nil || d < near.At.far(at)) {
 			near = m
 		}
-	}
+	})
 	return near
 }
 

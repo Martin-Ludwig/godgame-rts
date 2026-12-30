@@ -68,6 +68,7 @@ const (
 	known = 1 << iota
 	water
 	food
+	glimpsed // seen from afar, so the mist is gone
 )
 
 // Village is the people and all they share.
@@ -104,6 +105,9 @@ func (v *Village) valid() bool {
 	return v.Home.inside() && len(v.People) <= mostPeople
 }
 
+// Sees reports whether the mist has lifted there. Only there the god can act.
+func (v *Village) Sees(p Place) bool { return v.remembers(p, known|glimpsed) }
+
 // Knows reports whether the people have seen this place.
 func (v *Village) Knows(p Place) bool { return v.remembers(p, known) }
 
@@ -120,7 +124,7 @@ func (v *Village) Summary() string {
 
 func (w *World) open(p Place) bool {
 	t := w.At(p)
-	return t.Ground != Sea && t.Thing != StoneThing && t.Fire == 0
+	return t.Ground != Sea && t.Thing != StoneThing && t.Thing != LairThing && t.Fire == 0
 }
 
 // route looks for the nearest place that is a goal, and returns the first step to it and
@@ -133,27 +137,28 @@ func (w *World) search(from Place, turn int, open, goal func(Place) bool) (step 
 	if goal(from) {
 		return from, 0, true
 	}
-	var first [Height * Width]Place
-	var length [Height * Width]int
-	index := func(p Place) int { return p.Y*Width + p.X }
-	length[index(from)] = 1
-	line := make([]Place, 1, Height*Width)
-	line[0] = from
-	for ; len(line) > 0; line = line[1:] {
-		p := line[0]
+	var first, length [Height * Width]int16 // indexes and steps, small because this runs all the time
+	var line [Height * Width]int16
+	length[from.Y*Width+from.X] = 1
+	line[0] = int16(from.Y*Width + from.X)
+	for next, end := 0, 1; next < end; next++ {
+		at := line[next]
+		p := Place{int(at) % Width, int(at) / Width}
 		for i := range around {
 			n := p.plus(around[(i+turn)%4])
-			if !n.inside() || length[index(n)] > 0 || !open(n) {
+			if !n.inside() || length[n.Y*Width+n.X] > 0 || !open(n) {
 				continue
 			}
-			first[index(n)], length[index(n)] = first[index(p)], length[index(p)]+1
+			to := n.Y*Width + n.X
+			first[to], length[to] = first[at], length[at]+1
 			if p == from {
-				first[index(n)] = n
+				first[to] = int16(to)
 			}
 			if goal(n) {
-				return first[index(n)], length[index(n)] - 1, true
+				return Place{int(first[to]) % Width, int(first[to]) / Width}, int(length[to]) - 1, true
 			}
-			line = append(line, n)
+			line[end] = int16(to)
+			end++
 		}
 	}
 	return from, 0, false
@@ -187,7 +192,7 @@ func (w *World) settle() {
 	spring, best, luck := home, 1<<30, 0.0
 	for i := range w.Tiles {
 		p := Place{i % Width, i / Width}
-		if !free(p) || p == home || p == middle {
+		if !free(p) || p == home || p == middle || p.far(home) > 12 {
 			continue
 		}
 		_, steps, found := w.route(home, 0, func(q Place) bool { return q == p })
@@ -202,9 +207,14 @@ func (w *World) settle() {
 	if spring != home {
 		w.At(spring).Thing = SpringThing
 	}
-	for i := range w.Village.People {
-		w.see(w.Village.People[i].At)
+	for y := range Height { // they came here on foot
+		for x := range Width {
+			if (Place{x, y}).within(home, arrival) {
+				w.Village.Mind[y*Width+x] |= glimpsed
+			}
+		}
 	}
+	w.see(home)
 	w.news = nil
 }
 
@@ -219,6 +229,13 @@ func (w *World) born(age int) *Person {
 // see remembers everything around a place.
 func (w *World) see(at Place) {
 	v := &w.Village
+	for y := max(at.Y-farSight, 0); y <= min(at.Y+farSight, Height-1); y++ {
+		for x := max(at.X-farSight, 0); x <= min(at.X+farSight, Width-1); x++ {
+			if (Place{x, y}).within(at, farSight) {
+				v.Mind[y*Width+x] |= glimpsed
+			}
+		}
+	}
 	for y := max(at.Y-sight, 0); y <= min(at.Y+sight, Height-1); y++ {
 		for x := max(at.X-sight, 0); x <= min(at.X+sight, Width-1); x++ {
 			p := Place{x, y}
@@ -229,7 +246,7 @@ func (w *World) see(at Place) {
 			if t.Thing == SpringThing && *mind&water == 0 {
 				w.news = append(w.news, newsSpring)
 			}
-			*mind = known
+			*mind = known | glimpsed
 			if t.Thing == SpringThing || t.Puddle() {
 				*mind |= water
 			}
@@ -292,7 +309,7 @@ func (w *World) live() {
 	if len(v.People) == 0 {
 		w.news = append(w.news, newsEnd)
 	}
-	if w.Tick%(2*birthEvery/(2+w.Huts())) == 0 && v.Store >= birthCost && len(v.People) > 1 && len(v.People) < mostPeople {
+	if v.Store >= birthCost && w.Tick%(2*birthEvery/(2+w.Huts())) == 0 && len(v.People) > 1 && len(v.People) < townPeople+hutPeople*w.Huts() {
 		v.Store -= birthCost
 		w.news = append(w.news, newsBirth+w.born(0).name())
 	}
@@ -323,8 +340,8 @@ func (w *World) act(p *Person) {
 	}
 	p.From = p.At
 	w.see(p.At)
-	for i := range w.Tiles { // somebody who sees fire runs
-		if at := (Place{i % Width, i / Width}); w.Tiles[i].Fire > 0 && at.far(p.At) <= 2 {
+	for i := range 25 { // somebody who sees fire runs
+		if at := p.At.plus(Place{i%5 - 2, i/5 - 2}); at.inside() && w.At(at).Fire > 0 && at.far(p.At) <= 2 {
 			p.scare(at)
 			break
 		}
@@ -390,7 +407,7 @@ func (w *World) drink(p *Person) Place {
 	v := &w.Village
 	step, steps, found := w.route(p.At, p.ID, func(q Place) bool { return v.remembers(q, water) })
 	if !found {
-		return w.explore(p, Width*Height)
+		return w.explore(p, w.curiosity()+4)
 	}
 	if steps > 0 {
 		return step
@@ -419,7 +436,7 @@ func (w *World) eat(p *Person) Place {
 	})
 	switch {
 	case !found:
-		return w.explore(p, Width*Height)
+		return w.explore(p, w.curiosity()+4)
 	case steps > 0:
 		return step
 	case p.At == v.Home && v.Store > 0:
@@ -436,7 +453,7 @@ func (p *Person) fed() { p.Hunger, p.Wait, p.Goal = max(p.Hunger-65, 0), 8, Rest
 // explore goes to the nearest place that nobody has seen, no farther from home than most.
 func (w *World) explore(p *Person, most int) Place {
 	v := &w.Village
-	step, _, found := w.route(p.At, p.ID, func(q Place) bool { return !v.Knows(q) && q.far(v.Home) <= most })
+	step, _, found := w.route(p.At, p.ID, func(q Place) bool { return !v.Knows(q) && q.far(v.Home) <= most && !w.danger(q) })
 	if found {
 		if p.Goal == Rest || p.Goal == Gather {
 			p.Goal = Explore
@@ -445,6 +462,10 @@ func (w *World) explore(p *Person, most int) Place {
 	}
 	return w.stroll(p)
 }
+
+// curiosity is how far from the camp they dare to go: farther with every hut and every
+// wish that was granted.
+func (w *World) curiosity() int { return roam + w.Huts() + w.Village.Faith/4 }
 
 // stroll stays near the camp.
 func (w *World) stroll(p *Person) Place {
@@ -483,8 +504,9 @@ func (w *World) work(p *Person) Place {
 		}
 	}
 	p.Goal = Rest
+	most := w.curiosity()
 	if v.Store < storeMost && p.ID%3 != 0 { // every third one is a scout
-		step, steps, found := w.route(p.At, p.ID, func(q Place) bool { return v.remembers(q, food) })
+		step, steps, found := w.route(p.At, p.ID, func(q Place) bool { return v.remembers(q, food) && q.far(v.Home) <= most })
 		if found {
 			p.Goal = Gather
 			if steps == 0 {
@@ -494,5 +516,5 @@ func (w *World) work(p *Person) Place {
 			return step
 		}
 	}
-	return w.explore(p, roam)
+	return w.explore(p, most)
 }

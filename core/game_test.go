@@ -222,7 +222,8 @@ func TestTouch(t *testing.T) {
 	begin(g)
 	at := Point{5*TileSize + 3, 7*TileSize + 30}
 	g.Update(Input{Tap: &at, Touch: &at}, frame)
-	if g.Play.Cursor != (Place{5, 7}) || g.Play.Deed.No != 0 {
+	g.Update(Input{}, frame) // it counts when the finger is lifted
+	if g.Play.Cursor != g.Play.World.Village.Home.plus(Place{5 - 10, 7 - 6}) || g.Play.Deed.No != 0 {
 		t.Errorf("a tap on the map: cursor %v, %d deeds", g.Play.Cursor, g.Play.Deed.No)
 	}
 	for _, a := range []Rect{NextForceArea, ForceArea, PauseArea, MatterArea, NextMatterArea} {
@@ -245,14 +246,15 @@ func TestTouch(t *testing.T) {
 func TestHeldDirection(t *testing.T) {
 	g := open(&memory{})
 	begin(g)
+	from := g.Play.Cursor.X
 	g.Update(Input{Right: true, Held: Pad{Right: true}}, frame)
-	if x := g.Play.Cursor.X; x != Width/2+1 {
+	if x := g.Play.Cursor.X; x != from+1 {
 		t.Errorf("one press moves to %d", x)
 	}
 	for range 120 {
 		g.Update(Input{Held: Pad{Right: true}}, frame)
 	}
-	if x := g.Play.Cursor.X; x != Width-1 {
+	if x := g.Play.Cursor.X; x < from+20 {
 		t.Errorf("after two seconds at %d", x)
 	}
 }
@@ -278,13 +280,13 @@ func TestPace(t *testing.T) {
 
 // Whoever played 0.1 keeps the island and finds people on it.
 func TestOldSave(t *testing.T) {
-	old := NewWorld(4)
-	for i := range old.Tiles {
-		if old.Tiles[i].Thing == SpringThing {
-			old.Tiles[i].Thing = NoThing
+	var old [islandWidth * islandHeight]Tile
+	for i := range old {
+		if x, y := i%islandWidth, i/islandWidth; x > 2 && x < 17 && y > 1 && y < 10 {
+			old[i] = Tile{Ground: Meadow + Ground(i%7/6), Wet: 40}
 		}
 	}
-	tiles, _ := json.Marshal(old.Tiles)
+	tiles, _ := json.Marshal(old)
 	m := &memory{data: []byte(`{"format":1,"world":{"seed":4,"tick":900,"wind":0,"windLeft":0,"tiles":` + string(tiles) + `},"cursor":{"X":2,"Y":3},"force":1,"matter":2}`)}
 	g := open(m)
 	if g.Play == nil {
@@ -293,10 +295,17 @@ func TestOldSave(t *testing.T) {
 	if g.Play.World.Tick != 900 || g.Play.Force != Earth || len(g.Play.World.Village.People) != settlers {
 		t.Errorf("tick %d, %d people", g.Play.World.Tick, len(g.Play.World.Village.People))
 	}
-	for i, tile := range g.Play.World.Tiles {
-		if tile.Ground != old.Tiles[i].Ground {
-			t.Fatal("another island")
+	different := 0
+	for i, tile := range old {
+		if now := g.Play.World.At(Place{i%islandWidth + 20, i/islandWidth + 12}); now.Ground != tile.Ground && tile.Ground != Sea {
+			different++
 		}
+	}
+	if different > 1 { // the place of the camp
+		t.Errorf("another island: %d tiles", different)
+	}
+	if g.Play.Cursor != (Place{22, 15}) {
+		t.Errorf("the hand is at %v", g.Play.Cursor)
 	}
 }
 

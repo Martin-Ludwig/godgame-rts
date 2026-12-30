@@ -181,6 +181,39 @@ def site():
     return im
 
 
+def orc(step):
+    im, d = cell()
+    d.rectangle((5, 12, 7, 15 - step), (58, 84, 48), INK)
+    d.rectangle((9, 12, 11, 14 + step), (58, 84, 48), INK)
+    d.rectangle((3, 7, 12, 12), (112, 70, 52), INK)
+    d.line((4, 10, 11, 10), (196, 160, 226))
+    d.ellipse((3, 1, 12, 8), (106, 148, 74), INK)
+    d.point([(6, 4), (9, 4)], (255, 90, 70))
+    d.point([(6, 7), (9, 7)], (250, 244, 228))
+    d.line((14, 3 + step, 14, 13), INK, 2)
+    d.rectangle((13, 2 + step, 15, 5 + step), (170, 170, 182), INK)
+    return im
+
+
+def wolf(step):
+    im, d = cell()
+    d.rectangle((3, 11, 4, 14 - step), INK)
+    d.rectangle((6, 11, 7, 14), INK)
+    d.rectangle((10, 11, 11, 14 - step), INK)
+    d.ellipse((1, 6, 12, 12), (120, 122, 138), INK)
+    d.line((0, 5, 2, 8), (120, 122, 138), 2)
+    d.polygon([(9, 9), (10, 3), (12, 5), (15, 8), (15, 10), (11, 11)], (142, 144, 160), INK)
+    d.line((3, 7, 9, 7), (170, 172, 188))
+    d.point((12, 7), (255, 214, 90))
+    return im
+
+
+def pointer(color):
+    im, d = cell()
+    d.ellipse((1, 1, 14, 14), color, INK)
+    return im
+
+
 def shadow():
     im, d = cell()
     d.ellipse((1, 5, 14, 11), INK + (56,))
@@ -282,6 +315,61 @@ def cloud(body, light, dark):
     return im
 
 
+def den():
+    im, d = large()
+    d.polygon([(2, 27), (5, 14), (13, 7), (21, 8), (28, 16), (30, 27)], (112, 112, 126), INK)
+    d.polygon([(6, 16), (13, 8), (18, 9), (10, 18)], (150, 150, 164))
+    d.ellipse((9, 15, 23, 32), INK)
+    d.rectangle((3, 27, 29, 27), INK)
+    d.point([(13, 21), (15, 21), (18, 23), (20, 23)], (255, 214, 90))
+    d.line((4, 25, 8, 26), (250, 244, 228))
+    d.line((24, 26, 28, 24), (250, 244, 228))
+    return im
+
+
+def orc_camp():
+    im, d = large()
+    for x in range(1, 31, 4):
+        d.polygon([(x, 27), (x, 17), (x + 1, 15), (x + 2, 17), (x + 2, 27)], (112, 70, 52), INK)
+    d.polygon([(16, 3), (4, 22), (28, 22)], (92, 62, 104), INK)
+    d.polygon([(16, 4), (5, 21), (14, 21)], (128, 88, 142))
+    d.polygon([(16, 11), (12, 22), (20, 22)], INK)
+    d.line((16, 3, 16, 0), INK)
+    d.rectangle((17, 0, 22, 3), (196, 160, 226), INK)
+    for x in range(1, 31, 4):
+        d.polygon([(x, 27), (x, 23), (x + 1, 21), (x + 2, 23), (x + 2, 27)], (150, 98, 62), INK)
+    return im
+
+
+def fortress():
+    im, d = large()
+    d.rectangle((3, 11, 28, 27), (112, 118, 134), INK)
+    d.line((4, 12, 27, 12), (176, 182, 198))
+    for x in (2, 23):
+        d.rectangle((x, 6, x + 6, 27), (150, 156, 172), INK)
+        d.rectangle((x + 2, 10, x + 4, 12), (255, 122, 38))
+        d.rectangle((x + 1, 3, x + 5, 6), (84, 90, 108), INK)
+    d.rectangle((12, 2, 19, 13), (150, 156, 172), INK)
+    d.rectangle((14, 5, 17, 8), (255, 122, 38), INK)
+    d.rectangle((11, 17, 20, 27), INK)
+    for y in (19, 22, 25):
+        d.line((12, y, 19, y), (84, 90, 108))
+    d.line((10, 15, 21, 15), (242, 122, 38))
+    return im
+
+
+def ruin():
+    im, d = large()
+    for x, top in ((6, 14), (13, 9), (22, 17)):
+        d.rectangle((x, top, x + 4, 26), (170, 162, 158), INK)
+        d.line((x + 1, top + 1, x + 1, 25), (212, 206, 196))
+    d.rectangle((4, 6, 20, 9), (150, 142, 140), INK)
+    d.polygon([(24, 27), (27, 23), (30, 27)], (128, 120, 128), INK)
+    d.line((14, 13, 14, 18), (92, 150, 74))
+    d.line((7, 18, 7, 21), (92, 150, 74))
+    return im
+
+
 def ship():
     im, d = large()
     d.polygon([(1, 17), (30, 15), (27, 25), (5, 25)], (112, 118, 134), INK)
@@ -303,10 +391,12 @@ IRON = ((186, 116, 58), (250, 190, 110), (128, 78, 48), (84, 240, 226))
 CELLS = [seed(), sprout(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
          spring(), fruit([(4, 7)]), fruit([(4, 7), (10, 3)]), person(0), person(1), person(0, True), person(1, True),
          sign('water'), sign('fruit'), sign('look'), sign('flee'),
-         robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON), shadow(), sign('heart'), sign('none'), site()]
+         robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON), shadow(), sign('heart'), sign('none'), site(),
+         orc(0), orc(1), wolf(0), wolf(1), pointer((250, 196, 80)), pointer((224, 74, 48)), pointer((72, 144, 226))]
 
 BIG = [tree(1), tree(2), fir(), camp(), ship(), hut(), statue(1), statue(2), statue(3),
-       cloud((214, 222, 236), (246, 250, 255), (160, 172, 198)), cloud((92, 94, 122), (128, 130, 158), (58, 56, 84))]
+       cloud((214, 222, 236), (246, 250, 255), (160, 172, 198)), cloud((92, 94, 122), (128, 130, 158), (58, 56, 84)),
+       den(), orc_camp(), fortress(), ruin()]
 
 
 def paint():

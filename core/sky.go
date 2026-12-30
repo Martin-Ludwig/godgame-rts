@@ -12,7 +12,12 @@ type Cloud struct {
 	Storm bool `json:"storm,omitempty"`
 }
 
-const cloudSteps = 16
+const (
+	cloudSteps = 16
+	cloudFar   = 14 // tiles from the camp at which clouds come and go
+)
+
+func abs(a int) int { return max(a, -a) }
 
 // Over is the middle of the cloud in tiles.
 func (c Cloud) Over() (x, y float32) { return float32(c.X) / cloudSteps, float32(c.Y) / cloudSteps }
@@ -43,8 +48,8 @@ func (w *World) weather() {
 	}
 	d := around[way-1]
 	c.X, c.Y = c.X+d.X, c.Y+d.Y
-	const edge = 3 * cloudSteps
-	if c.X < -edge || c.Y < -edge || c.X > Width*cloudSteps+edge || c.Y > Height*cloudSteps+edge {
+	home := w.Village.Home
+	if at := c.At(); max(abs(at.X-home.X), abs(at.Y-home.Y)) > cloudFar+1 { // it dissolves
 		w.Cloud = nil
 		w.NextCloud = w.Tick + cloudPause + int(w.chance(middleOfMap, 500)*cloudPause)
 		return
@@ -76,9 +81,10 @@ func (w *World) weather() {
 var middleOfMap = Place{Width / 2, Height / 2}
 
 func (w *World) gather() {
-	c := &Cloud{Drift: East, X: -2 * cloudSteps, Y: (2 + int(w.chance(middleOfMap, 501)*(Height-4))) * cloudSteps}
+	home := w.Village.Home
+	c := &Cloud{Drift: East, X: (home.X - cloudFar) * cloudSteps, Y: (home.Y - 5 + int(w.chance(middleOfMap, 501)*11)) * cloudSteps}
 	if w.chance(middleOfMap, 502) < 0.5 {
-		c.Drift, c.X = West, (Width+1)*cloudSteps
+		c.Drift, c.X = West, (home.X+cloudFar)*cloudSteps
 	}
 	c.Storm = w.Tick > calmStart && w.chance(middleOfMap, 503) < stormShare
 	w.Cloud = c
@@ -99,11 +105,12 @@ func (w *World) strike(at Place) {
 			w.news = append(w.news, newsBolt)
 		}
 	}
-	for i := range w.Raid.Robots {
-		if m := &w.Raid.Robots[i]; m.At.far(at) <= 1 {
+	w.foes(func(m *Robot) {
+		if m.At.far(at) <= 1 {
 			m.Health, m.Wait = m.Health-boltHit, quakeTime
 			w.news = append(w.news, newsBoltHits)
 		}
-	}
+	})
+	w.shake(at, boltHit)
 	w.sign(at, true)
 }

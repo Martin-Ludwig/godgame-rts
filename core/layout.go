@@ -7,14 +7,14 @@ const (
 	ScreenHeight = 480
 	TileSize     = 32
 
-	StripTop = Height * TileSize // the line that describes the tile
+	StripTop = 12 * TileSize // the line that describes the tile
 	BarTop   = StripTop + 24
 )
 
-// The bar below the map: both hands, a button beside each that changes what it holds,
+// The bar below the part of the map that is shown: both hands, a button beside each that changes what it holds,
 // and the pause between them.
 var (
-	MapArea        = Rect{0, 0, Width * TileSize, Height * TileSize}
+	MapArea        = Rect{0, 0, ScreenWidth, StripTop}
 	NextForceArea  = Rect{0, BarTop, 80, 72}
 	ForceArea      = Rect{80, BarTop, 196, 72}
 	PauseArea      = Rect{276, BarTop, 88, 72}
@@ -22,5 +22,8 @@ var (
 	NextMatterArea = Rect{560, BarTop, 80, 72}
 )
 
-// placeAt is the tile below a point of the map.
-func placeAt(p Point) Place { return Place{int(p.X / TileSize), int(p.Y / TileSize)} }
+// AtlasArea shows the whole world at once.
+var AtlasArea = Rect{(ScreenWidth - Width*AtlasSize) / 2, 6, Width * AtlasSize, Height * AtlasSize}
+
+// AtlasSize is a tile there.
+const AtlasSize = 10

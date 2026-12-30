@@ -1,0 +1,33 @@
+# Godgame
+
+A god game in real time in Go and raylib-go. The player creates only beginnings (seeds, raw
+matter, weather) and never gives orders. Martin directs the design, Claude writes the code.
+Talk to him in German, explain concepts, he likes to learn. The game speaks German.
+
+## Targets
+
+| Target | Build | Input |
+|---|---|---|
+| Anbernic RG 35 (RK3326, 640x480, OpenGL ES 2.0, glibc 2.36, not the RG35XX) | `devices/rg35/build.sh` | buttons |
+| Browser and phone (PWA, must work offline) | `web/build.sh` | touch, keyboard |
+| Desktop (development) | `go run .` | keyboard, gamepad, mouse |
+
+## Rules
+
+- `core/` holds state, rules and the layout of the buttons. It never imports raylib or `syscall/js`; a test checks that. The root package is the thin layer that draws and reads devices.
+- Names, texts and tuning numbers live in `core/content.go`.
+- What differs between platforms lies in files by build tag: `input_*`, `store_*`, `update_*`, `pictures_*`, `keys_*`.
+- The world is deterministic: chance comes from `World.chance`, never from a random source, so a saved world goes on as it would have.
+- Everything can be played with buttons alone, on the web also by touch. A confirms, B goes back, Start pauses. Touch targets are at least 72 px high, letters at least 20 px.
+- Pictures of buttons (`padKey`) appear only with the tag `rg35`.
+- 60 pictures a second. New effects ask `view.pace.Less` whether they may run.
+- Only OpenGL ES 2.0: no shaders for desktop GL, pictures in few textures.
+- Pictures are painted by `art/tiles.py` (cells in the order of `pictures.go`) and `art/keys.py`. Never edit PNG files by hand. In the browser they arrive after the start, so everything needs a plain color until then.
+- A saved game is never lost: whoever changes its shape so that old versions cannot read it raises `saveFormat` and teaches `decode` the old one. The key `godgame.save` and the cache name `godgame-files` stay: other games share the same web address.
+- The update button is the only thing that takes over a new version (`web/sw.js`, `web/index.html`, `core/game.go`).
+- Before calling something done: `gofmt -l .`, `go vet ./...`, `go test ./...`, `go build .` and `web/build.sh` pass.
+
+## Versions
+
+- The version stands only in `core/VERSION` (SemVer).
+- Work on `dev`. A release raises the version and merges `dev` into `main`: the push publishes GitHub Pages and tags `vX.Y.Z`.

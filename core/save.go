@@ -1,0 +1,49 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+// Store keeps the saved game. Every device has its own.
+type Store interface {
+	Load() ([]byte, error) // nil without an error if there is none
+	Save([]byte) error
+	Aside([]byte) error // keeps a saved game that this version cannot read
+}
+
+// saveFormat rises when older versions of the game could no longer read the file.
+// Whoever raises it teaches decode the format before: an update never loses a world.
+const saveFormat = 1
+
+type savedGame struct {
+	Format int    `json:"format"`
+	World  *World `json:"world"`
+	Cursor Place  `json:"cursor"`
+	Force  Force  `json:"force"`
+	Matter Matter `json:"matter"`
+}
+
+func encode(p *Play) ([]byte, error) {
+	return json.Marshal(savedGame{saveFormat, p.World, p.Cursor, p.Force, p.Matter})
+}
+
+func decode(data []byte) (*Play, error) {
+	var s savedGame
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, err
+	}
+	if s.Format < 1 || s.Format > saveFormat {
+		return nil, fmt.Errorf("unknown format %d", s.Format)
+	}
+	if s.World == nil || !s.Cursor.inside() || s.Force < 0 || s.Force >= forces || s.Matter < 0 || s.Matter >= matters || s.World.Wind > North {
+		return nil, errors.New("damaged")
+	}
+	for _, t := range s.World.Tiles {
+		if t.Ground > Rock || t.Plant > Tree || t.Thing > OreThing {
+			return nil, errors.New("damaged")
+		}
+	}
+	return &Play{World: s.World, Cursor: s.Cursor, Force: s.Force, Matter: s.Matter}, nil
+}

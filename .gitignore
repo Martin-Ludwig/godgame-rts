@@ -1,0 +1,4 @@
+dist/
+/godgame
+/godgame-rts
+__pycache__/

@@ -1,0 +1,271 @@
+package core
+
+import "time"
+
+// Options are what a device brings along.
+type Options struct {
+	CanQuit bool // a page in the browser cannot
+	Store   Store
+	Seed    func() uint64 // for a new world
+	Newer   func() bool   // whether a newer version is ready, nil where there is no such thing
+	Renew   func()        // starts it
+}
+
+// Screen is what is shown now.
+type Screen int
+
+const (
+	TitleScreen Screen = iota
+	PlayScreen
+	PauseScreen
+	SureScreen     // asks before a new world replaces the old one
+	ControlsScreen // explains the buttons
+)
+
+// Play is the world and what the player holds.
+type Play struct {
+	World  *World
+	Cursor Place
+	Force  Force
+	Matter Matter
+
+	Message string        // what the last deed did
+	Fresh   time.Duration // it is shown for so long
+
+	Deed    Deed // the last one, for the picture
+	repeat  repeater
+	rest    time.Duration // less than a tick
+	unsaved time.Duration
+	lead    bool // the right hand acted last
+}
+
+// Deed is what a hand did. No counts up so that the picture notices a new one.
+type Deed struct {
+	No     int
+	At     Place
+	Matter bool
+}
+
+// Game is everything. The layer that draws only reads it.
+type Game struct {
+	Screen Screen
+	Menu   *Menu // nil while playing
+	Play   *Play // nil until there is a world
+
+	SaveFailed bool // the last try to save
+
+	options Options
+	from    Screen // where the controls were opened
+	done    bool
+}
+
+const (
+	messageTime = 2500 * time.Millisecond
+	saveEvery   = 10 * time.Second
+	menuBottom  = 440
+	tick        = time.Second / TicksPerSecond
+)
+
+// NewGame loads the saved world, if there is one, and shows the title.
+func NewGame(o Options) *Game {
+	g := &Game{options: o}
+	data, err := o.Store.Load()
+	switch {
+	case err != nil:
+		g.SaveFailed = true
+	case data != nil:
+		if g.Play, err = decode(data); err != nil {
+			_ = o.Store.Aside(data) // nothing more can be done for it
+			g.Play = nil
+		}
+	}
+	g.openTitle()
+	return g
+}
+
+// Done reports whether the player wants to leave.
+func (g *Game) Done() bool { return g.done }
+
+// Update lets time pass and does what the player wants.
+func (g *Game) Update(in Input, dt time.Duration) {
+	dt = min(max(dt, 0), 250*time.Millisecond) // after a long pause the world does not catch up
+	if g.Screen == TitleScreen {
+		g.offerUpdate()
+	}
+	if g.Menu != nil {
+		if in.Pause && g.Screen == PauseScreen {
+			g.resume()
+			return
+		}
+		g.Menu.update(in)
+		return
+	}
+	if in.Pause || in.Back || in.Tap != nil && PauseArea.Contains(*in.Tap) {
+		g.openPause()
+		return
+	}
+	g.Play.update(in, dt)
+	if g.Play.unsaved += dt; g.Play.unsaved >= saveEvery {
+		g.Save()
+	}
+}
+
+// Save writes the world down. A device calls it too before the game may vanish.
+func (g *Game) Save() {
+	if g.Play == nil {
+		return
+	}
+	g.Play.unsaved = 0
+	data, err := encode(g.Play)
+	if err == nil {
+		err = g.options.Store.Save(data)
+	}
+	g.SaveFailed = err != nil
+}
+
+func (g *Game) openTitle() {
+	var buttons []Button
+	if g.Play != nil {
+		buttons = append(buttons, Button{Label: textContinue, do: g.resume}, Button{Label: textNew, do: g.askNew})
+	} else {
+		buttons = append(buttons, Button{Label: textNew, do: g.start})
+	}
+	buttons = append(buttons, Button{Label: textControls, do: g.openControls})
+	if g.options.CanQuit {
+		buttons = append(buttons, Button{Label: textQuit, do: func() { g.done = true }})
+	}
+	if g.newer() {
+		buttons = append(buttons, Button{Label: textUpdate, do: g.renew})
+	}
+	g.show(TitleScreen, newMenu(menuBottom, nil, buttons...))
+}
+
+func (g *Game) newer() bool { return g.options.Newer != nil && g.options.Newer() }
+
+// offerUpdate adds the button as soon as a version is ready.
+func (g *Game) offerUpdate() {
+	if g.Menu.Buttons[len(g.Menu.Buttons)-1].Label != textUpdate && g.newer() {
+		selected := g.Menu.Selected
+		g.openTitle()
+		g.Menu.Selected = selected
+	}
+}
+
+// Renewable reports whether a button starts a newer version.
+func (b Button) Renewable() bool { return b.Label == textUpdate }
+
+func (g *Game) renew() {
+	g.Save()
+	g.options.Renew()
+}
+
+func (g *Game) show(s Screen, m *Menu) { g.Screen, g.Menu = s, m }
+
+func (g *Game) resume() { g.show(PlayScreen, nil) }
+
+func (g *Game) start() {
+	g.Play = &Play{World: NewWorld(g.options.Seed()), Cursor: Place{Width / 2, Height / 2}}
+	g.Play.say(sayStart)
+	g.Save()
+	g.resume()
+}
+
+func (g *Game) askNew() {
+	m := newMenu(menuBottom, g.openTitle, Button{Label: textBack, do: g.openTitle}, Button{Label: textReplace, do: g.start})
+	g.show(SureScreen, m)
+}
+
+func (g *Game) openPause() {
+	g.Save()
+	g.show(PauseScreen, newMenu(menuBottom-40, g.resume,
+		Button{Label: textResume, do: g.resume},
+		Button{Label: textControls, do: g.openControls},
+		Button{Label: textMain, do: g.openTitle}))
+}
+
+func (g *Game) openControls() {
+	g.from = g.Screen
+	back := func() {
+		if g.from == PauseScreen {
+			g.openPause()
+		} else {
+			g.openTitle()
+		}
+	}
+	g.show(ControlsScreen, newMenu(ScreenHeight-12, back, Button{Label: textBack, do: back}))
+}
+
+// Heading is what stands above a menu.
+func (g *Game) Heading() string {
+	return [...]string{Title, "", textPaused, textSure, textControls}[g.Screen]
+}
+
+func (p *Play) update(in Input, dt time.Duration) {
+	if p.Fresh -= dt; p.Fresh <= 0 {
+		p.Message, p.Fresh = "", 0
+	}
+	step := p.repeat.steps(in, dt)
+	p.Cursor.X = min(max(p.Cursor.X+step.X, 0), Width-1)
+	p.Cursor.Y = min(max(p.Cursor.Y+step.Y, 0), Height-1)
+	for _, at := range [...]*Point{in.Tap, in.Touch} {
+		if at != nil && MapArea.Contains(*at) {
+			p.Cursor = placeAt(*at)
+		}
+	}
+
+	pressed := func(area Rect) bool { return in.Tap != nil && area.Contains(*in.Tap) }
+	if in.NextForce || pressed(NextForceArea) {
+		p.Force = p.Force.Next()
+	}
+	if in.NextMatter || pressed(NextMatterArea) {
+		p.Matter = p.Matter.Next()
+	}
+	force, matter := in.Force || pressed(ForceArea), in.Matter || pressed(MatterArea)
+	if in.Confirm { // the hand that acted last does it again, at first the one with the seeds
+		force, matter = force || p.Deed.No > 0 && !p.lead, matter || p.Deed.No == 0 || p.lead
+	}
+	if force {
+		p.act(false, p.World.Cast(p.Force, p.Cursor))
+	}
+	if matter {
+		p.act(true, p.World.Put(p.Matter, p.Cursor))
+	}
+
+	for p.rest += dt; p.rest >= tick; p.rest -= tick {
+		p.World.Step()
+	}
+}
+
+func (p *Play) act(matter bool, message string) {
+	p.lead = matter
+	p.Deed = Deed{p.Deed.No + 1, p.Cursor, matter}
+	p.say(message)
+}
+
+func (p *Play) say(s string) { p.Message, p.Fresh = s, messageTime }
+
+// Describe says in words what is at the cursor, so nobody has to tell colors apart.
+func (p *Play) Describe() string {
+	t := p.World.At(p.Cursor)
+	s := t.Ground.String()
+	if t.Ground != Sea {
+		switch {
+		case t.Wet > burnWet:
+			s += ", nass"
+		case t.Damp():
+			s += ", feucht"
+		default:
+			s += ", trocken"
+		}
+	}
+	if t.Plant != NoPlant {
+		s += ", " + t.Plant.String()
+	}
+	if t.Thing != NoThing {
+		s += ", " + t.Thing.String()
+	}
+	if t.Fire > 0 {
+		s += ", brennt"
+	}
+	return s
+}

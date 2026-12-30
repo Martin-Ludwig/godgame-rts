@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Builds the browser version into dist/web.
+#
+# Try it locally: web/build.sh && python3 -m http.server -d dist/web
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$ROOT/dist/web"
+cd "$ROOT"
+
+rm -rf "$OUT"
+mkdir -p "$OUT/icons" "$OUT/assets"
+
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$OUT/app.wasm" .
+
+# raylib itself comes prebuilt with raylib-go, the Go glue with the toolchain.
+RL="$(go list -m -f '{{.Dir}}' github.com/gen2brain/raylib-go/raylib)"
+gzip -dc "$RL/libs/wasm/raylib.js.gz" > "$OUT/raylib.js"
+gzip -dc "$RL/libs/wasm/raylib.wasm.gz" > "$OUT/raylib.wasm"
+cat "$RL/libs/wasm/raylib-go.js" > "$OUT/raylib-go.js"
+cat "$(go env GOROOT)/lib/wasm/wasm_exec.js" > "$OUT/wasm_exec.js"
+
+cp web/index.html web/manifest.webmanifest "$OUT/"
+cp web/icons/*.png "$OUT/icons/"
+cp assets/*.png "$OUT/assets/"
+
+# Every file goes into the offline cache under a hash of its content. An update waits
+# only for the start files, everything but the pictures.
+LIST="$(cd "$OUT" && find . -type f | sort | sed 's|^\./||' | xargs sha256sum | sed -E "s/^(.{16})[^ ]* +(.*)/'\2': '\1',/" | tr '\n' ' ')"
+START="$(cd "$OUT" && find . -type f ! -path './assets/*' | sort | sed "s|^\./\(.*\)|'\1',|" | tr '\n' ' ')"
+sed -e "s|__FILES__|{ $LIST}|" -e "s|__START__|[ $START]|" web/sw.js > "$OUT/sw.js"
+
+echo "built $(cat core/VERSION) -> ${OUT#"$ROOT"/}"

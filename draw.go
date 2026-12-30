@@ -1,0 +1,278 @@
+package main
+
+import (
+	"math"
+	"time"
+
+	"godgame/core"
+
+	rl "github.com/gen2brain/raylib-go/raylib"
+)
+
+var (
+	ink   = rl.Color{R: 24, G: 20, B: 37, A: 255}
+	panel = rl.Color{R: 44, G: 38, B: 62, A: 255}
+	lit   = rl.Color{R: 72, G: 62, B: 98, A: 255}
+	ivory = rl.Color{R: 250, G: 244, B: 228, A: 255}
+	faint = rl.Color{R: 184, G: 176, B: 200, A: 255}
+	gold  = rl.Color{R: 250, G: 196, B: 80, A: 255}
+)
+
+// The sizes of the letters. The font has pixels, so they are multiples of 10.
+const (
+	small = 20
+	large = 30
+	huge  = 60
+)
+
+// view draws the game. It only reads core.
+type view struct {
+	tiles tiles
+	pace  core.Pace
+	time  float32     // seconds, for everything that moves
+	other *core.World // behind the title while there is no world yet
+
+	deed  int // the last one that was shown
+	flash float32
+}
+
+func newView() *view { return &view{other: core.NewWorld(7)} }
+
+func (v *view) draw(g *core.Game, dt time.Duration) {
+	v.time += float32(dt.Seconds())
+	rl.ClearBackground(ink)
+	if g.Menu == nil {
+		v.pace.Tick(dt)
+		v.world(g.Play.World)
+		v.cursor(g.Play, float32(dt.Seconds()))
+		v.bar(g)
+		return
+	}
+	world := v.other
+	if g.Play != nil {
+		world = g.Play.World
+	}
+	v.world(world)
+	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, 0.72))
+	v.heading(g)
+	v.menu(g.Menu)
+}
+
+func (v *view) world(w *core.World) {
+	for y := range core.Height {
+		for x := range core.Width {
+			v.tile(w, core.Place{X: x, Y: y})
+		}
+	}
+	if v.pace.Less < 1 {
+		v.clouds(w.Wind)
+	}
+}
+
+func (v *view) tile(w *core.World, p core.Place) {
+	const size = core.TileSize
+	t, x, y := w.At(p), float32(p.X*size), float32(p.Y*size)
+	step := 0
+	if v.pace.Less < 2 {
+		step = int(v.time*2+float32(p.X*3+p.Y*5)*0.37) % 2
+	}
+	switch t.Ground {
+	case core.Sea:
+		v.tiles.draw(cellSea+step, x, y, size, rl.White)
+	case core.Sand:
+		v.tiles.draw(cellSand, x, y, size, rl.White)
+	case core.Meadow:
+		if t.Damp() {
+			v.tiles.draw(cellMeadow, x, y, size, rl.White)
+		} else {
+			v.tiles.draw(cellDry, x, y, size, rl.White)
+		}
+	case core.Rock:
+		v.tiles.draw(cellRock, x, y, size, rl.White)
+	}
+	if t.Ground != core.Sea && t.Wet > 45 { // the wetter, the darker
+		rl.DrawRectangleRec(rl.Rectangle{X: x, Y: y, Width: size, Height: size}, rl.Color{R: 20, G: 60, B: 130, A: uint8(t.Wet - 45)})
+	}
+	if t.Plant != core.NoPlant {
+		v.tiles.draw(cellSeed+int(t.Plant-core.SeedPlant), x, y, size, rl.White)
+	}
+	if t.Thing != core.NoThing {
+		v.tiles.draw(cellStone+int(t.Thing-core.StoneThing), x, y, size, rl.White)
+	}
+	if t.Fire > 0 {
+		v.tiles.draw(cellFire+int(v.time*6+float32(p.X+p.Y))%2, x, y, size, rl.White)
+	}
+}
+
+// clouds are shadows that the wind carries over the map.
+func (v *view) clouds(wind core.Wind) {
+	const wide = core.Width*core.TileSize + 240
+	for i := range 3 {
+		speed := float32(6 + 3*i)
+		if wind == core.East || wind == core.West {
+			speed *= 2
+		}
+		x := float32(math.Mod(float64(v.time*speed)+float64(i*290), wide)) - 120
+		if wind == core.West {
+			x = core.Width*core.TileSize - x
+		}
+		y := float32(70 + i*120)
+		rl.DrawEllipse(int32(x), int32(y), 90, 30, rl.Fade(ink, 0.10))
+		rl.DrawEllipse(int32(x)+40, int32(y)-16, 60, 26, rl.Fade(ink, 0.10))
+	}
+}
+
+func (v *view) cursor(p *core.Play, dt float32) {
+	const size = core.TileSize
+	x, y := float32(p.Cursor.X*size), float32(p.Cursor.Y*size)
+	if v.deed != p.Deed.No {
+		v.deed, v.flash = p.Deed.No, 0.35
+	}
+	if v.flash > 0 && v.pace.Less < 2 {
+		v.flash -= dt
+		grow := (0.35 - v.flash) * 90
+		at := rl.Rectangle{X: float32(p.Deed.At.X*size) - grow, Y: float32(p.Deed.At.Y*size) - grow, Width: size + 2*grow, Height: size + 2*grow}
+		rl.DrawRectangleLinesEx(at, 3, rl.Fade(gold, max(v.flash/0.35, 0)))
+	}
+	rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 3, Y: y - 3, Width: size + 6, Height: size + 6}, 5, ink)
+	rl.DrawRectangleLinesEx(rl.Rectangle{X: x - 2, Y: y - 2, Width: size + 4, Height: size + 4}, 3, ivory)
+}
+
+// bar shows both hands with what they hold and says what is at the cursor.
+func (v *view) bar(g *core.Game) {
+	p := g.Play
+	rl.DrawRectangle(0, core.StripTop, core.ScreenWidth, core.ScreenHeight-core.StripTop, ink)
+	switch {
+	case g.SaveFailed:
+		text("Speichern geht nicht", 10, core.StripTop+3, small, gold)
+	case p.Message != "":
+		text(p.Message, 10, core.StripTop+3, small, gold)
+	default:
+		text(p.Describe(), 10, core.StripTop+3, small, ivory)
+	}
+	wind := p.World.Wind.String()
+	text(wind, core.ScreenWidth-10-rl.MeasureText(wind, small), core.StripTop+3, small, faint)
+
+	v.hand(core.ForceArea, "Kraft", p.Force.String(), cellWater+int(p.Force), "L1")
+	v.hand(core.MatterArea, "Stoff", p.Matter.String(), [...]int{cellSeed, cellSoil, cellStone, cellOre}[p.Matter], "R1")
+	v.next(core.NextForceArea, cellWater+int(p.Force.Next()), "L2")
+	v.next(core.NextMatterArea, [...]int{cellSeed, cellSoil, cellStone, cellOre}[p.Matter.Next()], "R2")
+	plate(core.PauseArea, panel)
+	a := core.PauseArea
+	if showsKeys {
+		centered("Pause", a.X+a.W/2, a.Y+12, small, ivory)
+		padKey("Start", float32(a.X+a.W/2), float32(a.Y+50))
+	} else {
+		rl.DrawRectangle(a.X+a.W/2-13, a.Y+22, 9, 28, ivory)
+		rl.DrawRectangle(a.X+a.W/2+4, a.Y+22, 9, 28, ivory)
+	}
+}
+
+func (v *view) hand(a core.Rect, title, name string, cell int, key string) {
+	plate(a, lit)
+	v.tiles.draw(cell, float32(a.X+10), float32(a.Y+12), 48, rl.White)
+	text(title, a.X+68, a.Y+12, small, faint)
+	text(name, a.X+68, a.Y+34, large, ivory)
+	if showsKeys {
+		padKey(key, float32(a.X+a.W-28), float32(a.Y+20))
+	}
+}
+
+// next shows small what the hand would hold after a press.
+func (v *view) next(a core.Rect, cell int, key string) {
+	plate(a, panel)
+	x, y := float32(a.X+a.W/2), float32(a.Y+a.H/2)
+	if showsKeys {
+		padKey(key, x, y-16)
+		v.tiles.draw(cell, x-16, y, 32, rl.White)
+		return
+	}
+	v.tiles.draw(cell, x-30, y-16, 32, rl.White)
+	rl.DrawTriangle(rl.Vector2{X: x + 12, Y: y - 10}, rl.Vector2{X: x + 12, Y: y + 10}, rl.Vector2{X: x + 26, Y: y}, faint)
+}
+
+func (v *view) heading(g *core.Game) {
+	const middle = core.ScreenWidth / 2
+	switch g.Screen {
+	case core.TitleScreen:
+		centered(g.Heading(), middle, 36, huge, gold)
+		for i, line := range wrap(core.Motto, small, 540) {
+			centered(line, middle, int32(108+i*26), small, ivory)
+		}
+		version := "v" + core.Version
+		text(version, core.ScreenWidth-10-rl.MeasureText(version, small), core.ScreenHeight-26, small, faint)
+		if g.SaveFailed {
+			text("Speichern geht nicht", 10, core.ScreenHeight-26, small, gold)
+		}
+	case core.SureScreen:
+		centered(g.Heading(), middle, 90, huge, gold)
+		centered("Die alte Welt geht dabei verloren.", middle, 180, small, ivory)
+	case core.ControlsScreen:
+		centered(g.Heading(), middle, 16, large, gold)
+		for i, c := range controls {
+			y := int32(58 + i*40)
+			if showsKeys {
+				for j, key := range c.pad {
+					padKey(key, float32(110+j*76), float32(y+12))
+				}
+				if len(c.pad) == 0 {
+					text("Steuerkreuz", 78, y+2, small, faint)
+				}
+			} else {
+				text(c.keyboard, 60, y+2, small, faint)
+			}
+			text(c.does, 250, y+2, small, ivory)
+		}
+	default:
+		centered(g.Heading(), middle, 70, huge, gold)
+	}
+}
+
+// controls explains every button, with its name on the handheld and on a keyboard.
+var controls = []struct {
+	pad      []string
+	keyboard string
+	does     string
+}{
+	{nil, "Pfeile, Tippen", "Hand über die Karte bewegen"},
+	{[]string{"L1"}, "Q", "Kraft der linken Hand wirken"},
+	{[]string{"R1"}, "E", "Stoff der rechten Hand legen"},
+	{[]string{"L2", "X"}, "1", "Andere Kraft"},
+	{[]string{"R2", "Y"}, "2", "Anderer Stoff"},
+	{[]string{"A"}, "Enter", "Bestätigen, letzte Hand noch einmal"},
+	{[]string{"B"}, "Esc", "Zurück"},
+	{[]string{"Start"}, "P", "Pause"},
+}
+
+func (v *view) menu(m *core.Menu) {
+	for i, b := range m.Buttons {
+		back, letters := panel, ivory
+		if b.Renewable() {
+			letters = gold
+		}
+		if i == m.Selected {
+			back = lit
+		}
+		plate(b.Area, back)
+		if i == m.Selected {
+			edge := rl.Rectangle{X: float32(b.Area.X), Y: float32(b.Area.Y), Width: float32(b.Area.W), Height: float32(b.Area.H)}
+			rl.DrawRectangleLinesEx(edge, 3, gold)
+			padKey("A", float32(b.Area.X+b.Area.W-24), float32(b.Area.Y+b.Area.H/2))
+		}
+		size := int32(large)
+		if rl.MeasureText(b.Label, size) > b.Area.W-60 {
+			size = small
+		}
+		centered(b.Label, b.Area.X+b.Area.W/2, b.Area.Y+(b.Area.H-size)/2, size, letters)
+	}
+}
+
+func plate(a core.Rect, c rl.Color) {
+	rl.DrawRectangle(a.X+2, a.Y+2, a.W-4, a.H-4, c)
+}
+
+func text(s string, x, y, size int32, c rl.Color) { rl.DrawText(s, x, y, size, c) }
+
+func centered(s string, x, y, size int32, c rl.Color) {
+	text(s, x-rl.MeasureText(s, size)/2, y, size, c)
+}

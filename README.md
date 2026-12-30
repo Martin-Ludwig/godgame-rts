@@ -1,0 +1,46 @@
+# Godgame
+
+Du bist ein Gott, der nur Anfänge erschaffen kann, und dein Volk muss daraus selbst etwas machen.
+
+Version 0.1 ist das Fundament: eine kleine Insel, ein Cursor und zwei Hände. Die linke Hand
+wirkt Kräfte (Wasser, Erde, Feuer, Luft), die rechte legt Stoffe (Samen, Boden, Stein, Erz).
+Samen wachsen nur mit Feuchte und Zeit, Feuer folgt dem Wind. Ein Volk gibt es noch nicht.
+
+## Starten und bauen
+
+| Ziel | Befehl | Ergebnis |
+|---|---|---|
+| Desktop | `go run .` | Fenster |
+| Aussehen des RG 35 am Rechner | `go run -tags rg35 .` | Fenster mit Tastensymbolen |
+| Web | `web/build.sh`, dann `python3 -m http.server -d dist/web` | `dist/web` |
+| Anbernic RG 35 | `devices/rg35/build.sh` | `dist/rg35` |
+| Tests der Spiellogik | `CGO_ENABLED=0 go test ./core` | ohne Fenster |
+
+Unter Linux braucht der Desktop-Bau einen C-Compiler und die Entwicklerpakete von X11,
+Wayland, OpenGL, libdrm und gbm. Der Bau für den RG 35 braucht Podman oder Docker und auf
+einem PC die Emulation für arm64 (Arch: `qemu-user-static` und `qemu-user-static-binfmt`).
+
+## Auf dem RG 35 installieren
+
+Den Inhalt von `dist/rg35` (die Datei `Godgame.sh` und den Ordner `godgame`) nach
+`/roms/ports` auf der SD-Karte kopieren und das Spiel im Menü "Ports" starten. Startet es
+nicht, steht der Grund in `/roms/ports/godgame/log.txt`. Der Spielstand liegt in
+`$HOME/.config/godgame`, also außerhalb des Ordners: Neue Versionen einfach darüber kopieren.
+
+## Steuerung
+
+| Aktion | RG 35 | Tastatur | Touch |
+|---|---|---|---|
+| Hand bewegen | Steuerkreuz, linker Stick | Pfeile, WASD | Karte antippen |
+| Kraft wirken | L1 | Q | Feld "Kraft" |
+| Stoff legen | R1 | E | Feld "Stoff" |
+| Andere Kraft, anderer Stoff | L2, R2 (auch X, Y) | 1, 2 | Felder außen |
+| Bestätigen, letzte Hand noch einmal | A | Enter | |
+| Zurück | B | Esc | |
+| Pause | Start | P | Feld in der Mitte |
+
+## Veröffentlichen
+
+Entwickelt wird auf `dev`. Für eine Version `core/VERSION` erhöhen und `dev` nach `main`
+mergen. Die Action testet, baut, veröffentlicht auf GitHub Pages und setzt danach den Tag
+`vX.Y.Z`. Einmalig nötig: Settings > Pages > Source "GitHub Actions".

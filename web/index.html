@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#181425">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Godgame">
+<title>Godgame</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #181425; }
+body { display: flex; height: 100dvh; align-items: center; justify-content: center; }
+canvas {
+  /* the largest 4:3 box that fits, whatever size raylib sets */
+  width: min(100vw, 100dvh * 4 / 3) !important;
+  height: min(100dvh, 100vw * 3 / 4) !important;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+<script src="wasm_exec.js"></script>
+<script type="module">
+  import { run } from './raylib-go.js';
+
+  // The game runs from the store of the service worker (sw.js). A new version is loaded
+  // beside it and waits. The game reads `newer`, shows the button "Update" and calls
+  // `renew` (update_js.go).
+  const worker = navigator.serviceWorker;
+  let registration, playing = false, asked = false;
+  window.newer = false;
+
+  window.renew = () => {
+    if (asked) return;
+    asked = true;
+    if (registration?.waiting) registration.waiting.postMessage('take over'); // leads to controllerchange
+    else location.reload(); // another tab has taken it over already
+  };
+
+  async function keepFresh() {
+    const before = Boolean(worker.controller); // otherwise this is the first visit
+    worker.addEventListener('controllerchange', () => {
+      if (asked) location.reload();
+      else if (before) window.newer = true;
+    });
+    registration = await worker.register('sw.js');
+    const follow = (next) => next?.addEventListener('statechange', () => {
+      if (next.state === 'installed' && registration.active) window.newer = true;
+    });
+    registration.addEventListener('updatefound', () => follow(registration.installing));
+    follow(registration.installing);
+    if (registration.waiting && registration.active) window.newer = true;
+    const look = () => registration.update().catch(() => {}); // offline, or a release is on its way
+    look();
+    setInterval(look, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => document.hidden || look());
+  }
+
+  if (worker) {
+    addEventListener('playing', () => { playing = true; }, { once: true });
+    addEventListener('stocked', async () => (await worker.ready).active.postMessage('stock'), { once: true });
+    keepFresh().catch(console.warn);
+    // A version that does not even start has no button to press: then the next one takes over.
+    setInterval(() => { if (!playing && window.newer) window.renew(); }, 20 * 1000);
+  }
+  run({ wasm: 'app.wasm' });
+</script>
+</body>
+</html>

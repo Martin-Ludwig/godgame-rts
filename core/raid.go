@@ -142,8 +142,9 @@ func (w *World) judge() {
 }
 
 // Progress says how close both ways to win are.
-func (w *World) Progress() [2]string {
-	return [2]string{
+func (w *World) Progress() []string {
+	return []string{
+		w.Thanks(),
 		textWar + strconv.Itoa(max(machines-w.Raid.Broken, 0)) + textOf + strconv.Itoa(machines) + textLeft,
 		textPeace + strconv.Itoa(w.Raid.Trust) + textOf + strconv.Itoa(peaceTrust),
 	}
@@ -246,6 +247,7 @@ func (w *World) drive(m *Robot) {
 		m.Long *= 3
 	}
 	m.At, m.Step = next, m.Long-1
+	w.trample(next)
 }
 
 // command decides the next step of a machine. It is simple: ore first, then the camp.
@@ -347,7 +349,7 @@ func (w *World) defend(p *Person, m *Robot) Place {
 	}
 	p.Goal = Fight
 	if m.At.far(p.At) <= 1 {
-		m.Health, p.Wait = m.Health-personHit, personBeat
+		m.Health, p.Wait = m.Health-personHit-w.courage(), personBeat
 		return p.At
 	}
 	step, _, _ := w.route(p.At, p.ID, func(q Place) bool { return q.far(m.At) <= 1 })

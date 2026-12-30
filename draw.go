@@ -106,7 +106,7 @@ func (v *view) world(w *core.World, part float32) {
 	v.coming(w)
 	v.stand = v.stand[:0]
 	for i := range w.Tiles {
-		v.tile(&w.Tiles[i], core.Place{X: i % core.Width, Y: i / core.Width})
+		v.tile(w, core.Place{X: i % core.Width, Y: i / core.Width})
 	}
 	x, y := feet(w.Village.Home)
 	camp := thing(bigCamp, x, y+4, 64)
@@ -136,6 +136,8 @@ func (v *view) world(w *core.World, part float32) {
 	if v.pace.Less < 1 {
 		v.clouds(w.Wind)
 	}
+	v.wish(w)
+	v.sky(w)
 }
 
 func (v *view) sprite(s sprite) {
@@ -173,7 +175,8 @@ func (v *view) hides(tree sprite) bool {
 }
 
 // tile adds what grows, lies and burns on it. Plants do not stand in rows.
-func (v *view) tile(t *core.Tile, p core.Place) {
+func (v *view) tile(w *core.World, p core.Place) {
+	t := w.At(p)
 	x, y := feet(p)
 	aside, down := x+10*hash(p.X, p.Y, 21)-5, y+10*hash(p.X, p.Y, 22)-6
 	s := thing(-1, aside, down, 0)
@@ -193,6 +196,19 @@ func (v *view) tile(t *core.Tile, p core.Place) {
 	case core.NoThing:
 	case core.SpringThing:
 		v.add(thing(cellSpring, x, y, 0))
+	case core.SiteThing:
+		s := thing(cellSite, x, y, 34)
+		if site := w.Village.Site; site != nil {
+			s.health = int(100 * site.Done())
+		}
+		v.add(s)
+	case core.HutThing, core.StatueThing:
+		s := thing(bigHut, x, y+4, 52)
+		if t.Thing == core.StatueThing {
+			s.cell = bigStatue + max(w.Village.Praise(), 1) - 1
+		}
+		s.big, s.alive = true, true
+		v.add(s)
 	default:
 		if t.Ground == core.Rock { // it lay there before anybody came
 			x, y = aside, down+3
@@ -243,6 +259,10 @@ func (v *view) people(w *core.World, part float32) {
 			s.thought = cellHunger
 		case core.Look:
 			s.thought = cellLook
+		}
+		if w.Village.Joy > 0 { // they jump
+			s.thought = cellHeart
+			s.y -= 4 * float32(math.Abs(math.Sin(float64(v.time)*8+float64(p.ID))))
 		}
 		if p.Health < 90 {
 			s.health = p.Health

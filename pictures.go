@@ -32,6 +32,9 @@ const (
 	cellOreGolem
 	cellOreGolem2
 	cellShadow
+	cellHeart
+	cellBubble
+	cellSite
 )
 
 // The large pictures in the row below, for what is higher than a tile.
@@ -41,12 +44,19 @@ const (
 	bigFir
 	bigCamp
 	bigShip
+	bigHut
+	bigStatue
+	bigStatue2
+	bigStatue3
+	bigCloud
+	bigStorm
 )
 
 const (
 	cellSize  = 16
 	bigWidth  = 32
 	bigHeight = 28
+	seam      = 0.05 // keeps the neighbor out of a cell that lies between two pixels
 )
 
 // plain are the colors that stand for the cells until the picture is there.
@@ -67,7 +77,7 @@ var plain = [...]rl.Color{
 	cellRobot2:     {R: 242, G: 122, B: 38, A: 255},
 	cellStoneGolem: {R: 150, G: 150, B: 164, A: 255}, cellStoneGolem2: {R: 150, G: 150, B: 164, A: 255},
 	cellOreGolem: {R: 186, G: 116, B: 58, A: 255}, cellOreGolem2: {R: 186, G: 116, B: 58, A: 255},
-	cellShadow: {},
+	cellShadow: {}, cellHeart: {R: 232, G: 66, B: 92, A: 255}, cellBubble: {R: 250, G: 244, B: 228, A: 255}, cellSite: {R: 190, G: 136, B: 84, A: 255},
 }
 
 // tiles is the picture with all cells. In the browser it may come after the game has
@@ -87,7 +97,7 @@ func (t *tiles) ready() bool {
 func (t *tiles) draw(cell int, x, y, size float32, tint rl.Color) {
 	to := rl.Rectangle{X: x, Y: y, Width: size, Height: size}
 	if t.ready() {
-		rl.DrawTexturePro(t.texture, rl.Rectangle{X: float32(cell * cellSize), Width: cellSize, Height: cellSize}, to, rl.Vector2{}, 0, tint)
+		rl.DrawTexturePro(t.texture, rl.Rectangle{X: float32(cell*cellSize) + seam, Width: cellSize - 2*seam, Height: cellSize}, to, rl.Vector2{}, 0, tint)
 		return
 	}
 	rl.DrawRectangleRec(rl.Rectangle{X: x + size/4, Y: y + size/4, Width: size / 2, Height: size / 2}, plain[cell])
@@ -97,7 +107,7 @@ func (t *tiles) draw(cell int, x, y, size float32, tint rl.Color) {
 func (t *tiles) big(cell int, x, y float32, tint rl.Color) {
 	const wide, high = 2 * bigWidth, 2 * bigHeight
 	if t.ready() {
-		rl.DrawTexturePro(t.texture, rl.Rectangle{X: float32(cell * bigWidth), Y: cellSize, Width: bigWidth, Height: bigHeight},
+		rl.DrawTexturePro(t.texture, rl.Rectangle{X: float32(cell*bigWidth) + seam, Y: cellSize + seam, Width: bigWidth - 2*seam, Height: bigHeight - seam},
 			rl.Rectangle{X: x - wide/2, Y: y - high, Width: wide, Height: high}, rl.Vector2{}, 0, tint)
 		return
 	}
@@ -107,6 +117,8 @@ func (t *tiles) big(cell int, x, y float32, tint rl.Color) {
 var plainBig = [...]rl.Color{
 	bigTree: {R: 40, G: 104, B: 62, A: 255}, bigTree2: {R: 40, G: 104, B: 62, A: 255}, bigFir: {R: 32, G: 84, B: 66, A: 255},
 	bigCamp: {R: 222, G: 156, B: 62, A: 255}, bigShip: {R: 112, G: 118, B: 134, A: 255},
+	bigHut: {R: 190, G: 124, B: 52, A: 255}, bigStatue: {R: 170, G: 170, B: 182, A: 255}, bigStatue2: {R: 170, G: 170, B: 182, A: 255},
+	bigStatue3: {R: 170, G: 170, B: 182, A: 255}, bigCloud: {R: 214, G: 222, B: 236, A: 255}, bigStorm: {R: 92, G: 94, B: 122, A: 255},
 }
 
 func textureOf(png []byte) rl.Texture2D {

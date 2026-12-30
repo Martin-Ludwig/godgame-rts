@@ -133,6 +133,10 @@ def sign(kind):
     elif kind == 'look':
         d.ellipse((3, 3, 12, 9), (52, 190, 178))
         d.rectangle((7, 5, 8, 7), INK)
+    elif kind == 'heart':
+        d.polygon([(4, 5), (11, 5), (8, 10), (7, 10)], (232, 66, 92))
+        d.rectangle((4, 3, 6, 5), (232, 66, 92))
+        d.rectangle((9, 3, 11, 5), (232, 66, 92))
     elif kind == 'flee':
         d.rectangle((7, 2, 8, 7), (204, 40, 40))
         d.rectangle((7, 9, 8, 10), (204, 40, 40))
@@ -162,6 +166,18 @@ def golem(step, body, light, dark, eyes):
     d.arc((4, 3, 11, 10), 190, 280, light)
     d.point([(5, 6), (6, 6), (9, 6), (10, 6)], eyes)
     d.point([(7, 9), (8, 9), (7, 10), (8, 10)], (255, 190, 84))
+    return im
+
+
+def site():
+    im, d = cell()
+    d.polygon([(1, 13), (4, 9), (12, 9), (15, 13)], (104, 66, 44), INK)
+    d.line((3, 13, 3, 3), INK, 3)
+    d.line((12, 13, 12, 3), INK, 3)
+    d.line((3, 12, 3, 4), (190, 136, 84))
+    d.line((12, 12, 12, 4), (190, 136, 84))
+    d.line((2, 6, 13, 6), (190, 136, 84))
+    d.rectangle((6, 9, 9, 11), (170, 170, 182), INK)
     return im
 
 
@@ -222,6 +238,50 @@ def camp():
     return im
 
 
+def hut():
+    im, d = large()
+    d.rectangle((8, 16, 24, 26), (170, 162, 158), INK)
+    for x, y in ((10, 18), (20, 17), (11, 23), (21, 22), (22, 25)):
+        d.line((x, y, x + 2, y), (128, 120, 128))
+    d.polygon([(16, 4), (4, 18), (28, 18)], (190, 124, 52), INK)
+    d.polygon([(16, 5), (5, 17), (14, 17)], (232, 172, 78))
+    d.line((9, 13, 23, 13), (52, 190, 178))
+    d.rectangle((14, 19, 18, 26), (92, 56, 44), INK)
+    d.point((17, 23), (255, 214, 120))
+    return im
+
+
+def statue(size):
+    """An open hand that holds a sprout: so the people picture their god."""
+    im, d = large()
+    top = 18 - 5 * size
+    d.rectangle((9, 23, 23, 27), (150, 150, 164), INK)
+    d.line((10, 24, 22, 24), (210, 210, 222))
+    d.rectangle((13, top + 6, 19, 23), (170, 170, 182), INK)
+    d.line((14, top + 7, 14, 22), (220, 220, 228))
+    for x in (10, 13, 16, 19):
+        d.rectangle((x, top + 1, x + 3, top + 7), (170, 170, 182), INK)
+    d.line((16, top + 1, 16, top - 2), (120, 196, 84))
+    d.line((14, top - 3, 18, top - 3), (150, 214, 84))
+    if size > 1:
+        d.line((10, 26, 22, 26), (250, 196, 80))
+    if size > 2:
+        d.line((14, 15, 18, 15), (84, 240, 226))
+    return im
+
+
+def cloud(body, light, dark):
+    im, d = large()
+    puffs = [(9, 16, 7), (17, 11, 9), (24, 16, 6), (16, 18, 7)]
+    for x, y, r in puffs:
+        d.ellipse((x - r, y - r, x + r, y + r), dark)
+    for x, y, r in puffs:
+        d.ellipse((x - r, y - r, x + r - 1, y + r - 3), body)
+    for x, y, r in puffs[:3]:
+        d.ellipse((x - r + 1, y - r + 1, x + r - 5, y - 1), light)
+    return im
+
+
 def ship():
     im, d = large()
     d.polygon([(1, 17), (30, 15), (27, 25), (5, 25)], (112, 118, 134), INK)
@@ -243,9 +303,10 @@ IRON = ((186, 116, 58), (250, 190, 110), (128, 78, 48), (84, 240, 226))
 CELLS = [seed(), sprout(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
          spring(), fruit([(4, 7)]), fruit([(4, 7), (10, 3)]), person(0), person(1), person(0, True), person(1, True),
          sign('water'), sign('fruit'), sign('look'), sign('flee'),
-         robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON), shadow()]
+         robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON), shadow(), sign('heart'), sign('none'), site()]
 
-BIG = [tree(1), tree(2), fir(), camp(), ship()]
+BIG = [tree(1), tree(2), fir(), camp(), ship(), hut(), statue(1), statue(2), statue(3),
+       cloud((214, 222, 236), (246, 250, 255), (160, 172, 198)), cloud((92, 94, 122), (128, 130, 158), (58, 56, 84))]
 
 
 def paint():

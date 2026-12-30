@@ -45,7 +45,9 @@ func (m Matter) String() string { return [...]string{"Samen", "Boden", "Stein", 
 
 func (g Ground) String() string { return [...]string{"Meer", "Sand", "Wiese", "Fels"}[g] }
 func (p Plant) String() string  { return [...]string{"", "Samen", "Keimling", "Baum"}[p] }
-func (t Thing) String() string  { return [...]string{"", "Stein", "Erz", "Quelle"}[t] }
+func (t Thing) String() string {
+	return [...]string{"", "Stein", "Erz", "Quelle", "Baustelle", "Hütte", "Statue"}[t]
+}
 func (w Wind) String() string {
 	return [...]string{"", "Wind: Ost", "Wind: Süd", "Wind: West", "Wind: Nord"}[w]
 }
@@ -104,10 +106,39 @@ const (
 var names = [...]string{"Oru", "Tala", "Bem", "Iska", "Dorn", "Mira", "Kolo", "Senna", "Rurik", "Alwa", "Tibo", "Hedda", "Juno", "Pell", "Wanda", "Emso"}
 
 func (g Goal) String() string {
-	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht", "kämpft", "formt einen Golem"}[g]
+	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht", "kämpft", "formt einen Golem", "baut", "bittet dich um etwas"}[g]
 }
 
 func (c Clay) String() string { return [...]string{"Steingolem", "Erzgolem"}[c] }
+
+func (k WishKind) String() string {
+	return [...]string{"Regen", "einen Samen", "Stein für eine Hütte", "Erz für einen Golem"}[k]
+}
+
+// The numbers of the wishes.
+const (
+	firstWish   = 12 * TicksPerSecond
+	wishTime    = 60 * TicksPerSecond // so long they pray
+	wishPause   = 15 * TicksPerSecond
+	wishHeals   = 15
+	joyTime     = 4 * TicksPerSecond
+	buildTime   = 16 * TicksPerSecond // for one alone
+	mostHuts    = 4
+	enoughTrees = 40
+	statueEvery = 3 // granted wishes for a statue, and for every time that it grows
+	mostPraise  = 3
+)
+
+// The numbers of the sky.
+const (
+	firstCloud = 25 * TicksPerSecond
+	cloudPause = 30 * TicksPerSecond // at least, at most twice
+	calmStart  = 60 * TicksPerSecond // before that there is no lightning
+	stormShare = 0.45
+	cloudWet   = 70 // it leaves no puddles
+	boltEvery  = 25
+	boltHit    = 35
+)
 
 // The numbers of the golems, for one of stone and one of ore.
 const (
@@ -126,7 +157,7 @@ var (
 
 // The numbers of the machine people.
 const (
-	firstRaid   = 5 * 60 * TicksPerSecond
+	firstRaid   = 4 * 60 * TicksPerSecond
 	raidEvery   = 4 * 60 * TicksPerSecond
 	shipSight   = 60 * TicksPerSecond // so long before it lands the god sees a ship
 	firstRobots = 2
@@ -178,6 +209,7 @@ const (
 	sayOre     = "Erz liegt da"
 	saySunk    = "Es versinkt im Meer"
 	sayBurning = "Hier brennt es"
+	sayThanks  = "Dein Volk dankt dir"
 	sayStart   = "Dein Volk sucht Wasser und Nahrung"
 
 	newsSpring = "Dein Volk hat die Quelle gefunden"
@@ -191,6 +223,15 @@ const (
 	newsCrumbled = " ist zerfallen"
 
 	newsCamp = "Sie reißen das Lager nieder!"
+
+	newsHut         = "Eine Hütte ist fertig"
+	newsHutLost     = "Eine Hütte ist zerstört"
+	newsStatue      = "Dein Volk baut dir eine Statue"
+	newsStatueGrows = "Deine Statue wächst"
+	newsCloud       = "Eine Regenwolke zieht auf"
+	newsStorm       = "Ein Gewitter zieht auf"
+	newsBolt        = "Ein Blitz setzt einen Baum in Brand"
+	newsBoltHits    = "Ein Blitz trifft eine Maschine"
 
 	newsShip    = "Ein Schiff der Maschinenmenschen!"
 	newsLanded  = "Die Maschinen landen"
@@ -226,6 +267,10 @@ const (
 	textLeft     = " Maschinen übrig"
 	textWar      = "Großmacht: "
 	textPeace    = "Vertrauen: "
+	textPrays    = " bittet um "
+	textWish     = "Wunsch: "
+	textGranted  = "Erfüllte Wünsche: "
+	textHuts     = ", Hütten: "
 	textGoal     = "Dein Ziel"
 	textBegin    = "Beginnen"
 	textFreePlay = "Weiter zuschauen"
@@ -241,6 +286,7 @@ func (m Matter) Next() Matter { return (m + 1) % matters }
 // GoalLines explain how a world is won and lost.
 var GoalLines = []string{
 	"Bring dein Volk gegen die Maschinenmenschen durch.",
+	"Goldene Ringe zeigen Wünsche. Erfülle sie.",
 	"Krieg: Zerstöre alle 20 Maschinen.",
 	"Frieden: Lass 12 Maschinen nur mit Erz abziehen.",
 	"Verloren: Das Lager fällt oder niemand lebt mehr.",

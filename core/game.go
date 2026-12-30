@@ -324,6 +324,9 @@ func (p *Play) Describe() string {
 			return q.describe()
 		}
 	}
+	if wish := p.World.Village.Wish; wish != nil && wish.At == p.Cursor {
+		return textWish + wish.Kind.String()
+	}
 	t := p.World.At(p.Cursor)
 	if p.Cursor == p.World.Village.Home {
 		return textHome

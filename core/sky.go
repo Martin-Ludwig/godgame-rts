@@ -1,0 +1,109 @@
+package core
+
+// The sky does something by itself: clouds cross the island and bring rain, some of them
+// lightning. They go where the wind blows, so the god can lead them to a dry forest or
+// over the machines.
+
+// Cloud is above the map. X and Y count in cloudSteps for a tile.
+type Cloud struct {
+	X     int  `json:"x"`
+	Y     int  `json:"y"`
+	Drift Wind `json:"drift"` // where it goes without wind
+	Storm bool `json:"storm,omitempty"`
+}
+
+const cloudSteps = 16
+
+// Over is the middle of the cloud in tiles.
+func (c Cloud) Over() (x, y float32) { return float32(c.X) / cloudSteps, float32(c.Y) / cloudSteps }
+
+// At is the tile below its middle. It may lie outside of the map.
+func (c Cloud) At() Place {
+	return Place{(c.X + cloudSteps/2) / cloudSteps, (c.Y + cloudSteps/2) / cloudSteps}
+}
+
+// Bolt is the last lightning.
+type Bolt struct {
+	At   Place `json:"at"`
+	Tick int   `json:"tick"` // 0 if there was none
+}
+
+// weather lets a tick pass in the sky.
+func (w *World) weather() {
+	c := w.Cloud
+	if c == nil {
+		if w.Tick >= w.NextCloud {
+			w.gather()
+		}
+		return
+	}
+	way := c.Drift
+	if w.Wind != Calm {
+		way = w.Wind
+	}
+	d := around[way-1]
+	c.X, c.Y = c.X+d.X, c.Y+d.Y
+	const edge = 3 * cloudSteps
+	if c.X < -edge || c.Y < -edge || c.X > Width*cloudSteps+edge || c.Y > Height*cloudSteps+edge {
+		w.Cloud = nil
+		w.NextCloud = w.Tick + cloudPause + int(w.chance(middleOfMap, 500)*cloudPause)
+		return
+	}
+	below := c.At()
+	for y := below.Y - 2; y <= below.Y+2; y++ {
+		for x := below.X - 2; x <= below.X+2; x++ {
+			p := Place{x, y}
+			if !p.inside() || p.far(below) > 2 {
+				continue
+			}
+			t := w.At(p)
+			if t.Ground != Sea && t.Wet < cloudWet {
+				t.Wet = min(t.Wet+2, cloudWet)
+			}
+			if t.Fire > 0 && !c.Storm {
+				t.Fire = 0
+			}
+		}
+	}
+	if c.Storm && w.Tick%boltEvery == 0 {
+		at := below.plus(Place{int(w.chance(below, 510)*7) - 3, int(w.chance(below, 511)*7) - 3})
+		if at.inside() {
+			w.strike(at)
+		}
+	}
+}
+
+var middleOfMap = Place{Width / 2, Height / 2}
+
+func (w *World) gather() {
+	c := &Cloud{Drift: East, X: -2 * cloudSteps, Y: (2 + int(w.chance(middleOfMap, 501)*(Height-4))) * cloudSteps}
+	if w.chance(middleOfMap, 502) < 0.5 {
+		c.Drift, c.X = West, (Width+1)*cloudSteps
+	}
+	c.Storm = w.Tick > calmStart && w.chance(middleOfMap, 503) < stormShare
+	w.Cloud = c
+	if c.Storm {
+		w.news = append(w.news, newsStorm)
+	} else {
+		w.news = append(w.news, newsCloud)
+	}
+}
+
+// strike lets lightning hit a tile and what is beside it.
+func (w *World) strike(at Place) {
+	w.Bolt = Bolt{at, w.Tick}
+	t := w.At(at)
+	if t.Plant >= Sprout {
+		t.Wet = min(t.Wet, burnWet)
+		if t.ignite() {
+			w.news = append(w.news, newsBolt)
+		}
+	}
+	for i := range w.Raid.Robots {
+		if m := &w.Raid.Robots[i]; m.At.far(at) <= 1 {
+			m.Health, m.Wait = m.Health-boltHit, quakeTime
+			w.news = append(w.news, newsBoltHits)
+		}
+	}
+	w.sign(at, true)
+}

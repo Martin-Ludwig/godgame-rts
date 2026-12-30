@@ -20,7 +20,8 @@ type Store interface {
 //	2: with people and a spring
 //	3: with the machine people
 //	4: with golems
-const saveFormat = 4
+//	5: with wishes, huts and clouds
+const saveFormat = 5
 
 type savedGame struct {
 	Format int    `json:"format"`
@@ -51,11 +52,14 @@ func decode(data []byte) (*Play, error) {
 	if s.Format < 3 {
 		s.World.Raid = Raid{Lands: s.World.Tick + firstRaid}
 	}
+	if c := s.World.Cloud; c != nil && (c.Drift == Calm || c.Drift > North) {
+		return nil, errors.New("damaged")
+	}
 	if !s.World.Village.valid() || !s.World.Raid.valid() {
 		return nil, errors.New("damaged")
 	}
 	for _, t := range s.World.Tiles {
-		if t.Ground > Rock || t.Plant > Tree || t.Thing > SpringThing {
+		if t.Ground > Rock || t.Plant > Tree || t.Thing > StatueThing {
 			return nil, errors.New("damaged")
 		}
 	}

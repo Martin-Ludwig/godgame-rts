@@ -5,6 +5,14 @@ package core
 
 // Cast uses a force at p and says what happened.
 func (w *World) Cast(f Force, p Place) string {
+	say := w.cast(f, p)
+	if w.grant() {
+		return sayThanks
+	}
+	return say
+}
+
+func (w *World) cast(f Force, p Place) string {
 	t := w.At(p)
 	switch f {
 	case Water:
@@ -54,6 +62,14 @@ func (t *Tile) rain() {
 
 // Put lays down matter at p and says what happened.
 func (w *World) Put(m Matter, p Place) string {
+	say := w.put(m, p)
+	if w.grant() {
+		return sayThanks
+	}
+	return say
+}
+
+func (w *World) put(m Matter, p Place) string {
 	t := w.At(p)
 	if t.Fire > 0 {
 		return sayBurning

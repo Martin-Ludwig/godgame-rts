@@ -34,6 +34,9 @@ const (
 	StoneThing
 	OreThing
 	SpringThing // fresh water, it never runs dry
+	SiteThing   // here the people build
+	HutThing
+	StatueThing
 )
 
 const (
@@ -84,6 +87,10 @@ type World struct {
 	Village  Village              `json:"village"`
 	Raid     Raid                 `json:"raid"`
 
+	Cloud     *Cloud `json:"cloud,omitempty"`
+	NextCloud int    `json:"nextCloud,omitempty"`
+	Bolt      Bolt   `json:"bolt"`
+
 	Outcome Outcome `json:"outcome,omitempty"`
 
 	news []string // what happened, until somebody reads it
@@ -132,6 +139,7 @@ func NewWorld(seed uint64) *World {
 	*middle = Tile{Ground: Meadow, Wet: burnWet}
 	w.settle()
 	w.Raid.Lands = firstRaid
+	w.NextCloud, w.Village.NextWish = firstCloud, firstWish
 	return w
 }
 
@@ -178,6 +186,8 @@ func (w *World) Step() {
 			w.grow(p, &before)
 		}
 	}
+	w.weather()
+	w.pray()
 	w.live()
 	w.stand()
 	w.attack()

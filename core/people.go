@@ -22,6 +22,8 @@ const (
 	Flee
 	Fight
 	Shape
+	Build
+	Pray
 )
 
 // Person is one of the people.
@@ -70,19 +72,24 @@ const (
 
 // Village is the people and all they share.
 type Village struct {
-	Home   Place               `json:"home"`
-	People []Person            `json:"people"`
-	Store  int                 `json:"store"` // fruit
-	Golems []Golem             `json:"golems,omitempty"`
-	Shaped int                 `json:"shaped,omitempty"` // golems there have ever been
-	Harm   int                 `json:"harm,omitempty"`   // of the camp, at full it is gone
-	Born   int                 `json:"born"`             // how many there have ever been
-	Mind   [Height * Width]int `json:"mind"`
+	Home     Place               `json:"home"`
+	People   []Person            `json:"people"`
+	Store    int                 `json:"store"` // fruit
+	Golems   []Golem             `json:"golems,omitempty"`
+	Shaped   int                 `json:"shaped,omitempty"` // golems there have ever been
+	Harm     int                 `json:"harm,omitempty"`   // of the camp, at full it is gone
+	Born     int                 `json:"born"`             // how many there have ever been
+	Wish     *Wish               `json:"wish,omitempty"`
+	NextWish int                 `json:"nextWish,omitempty"`
+	Faith    int                 `json:"faith,omitempty"` // wishes that were granted
+	Joy      int                 `json:"joy,omitempty"`   // ticks that they still celebrate
+	Site     *Site               `json:"site,omitempty"`
+	Mind     [Height * Width]int `json:"mind"`
 }
 
 func (v *Village) valid() bool {
 	for _, p := range v.People {
-		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Shape {
+		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Pray {
 			return false
 		}
 	}
@@ -90,6 +97,9 @@ func (v *Village) valid() bool {
 		if !g.At.inside() || !g.From.inside() || g.Clay > OfOre {
 			return false
 		}
+	}
+	if v.Wish != nil && (!v.Wish.At.inside() || v.Wish.Kind >= wishKinds) || v.Site != nil && (!v.Site.At.inside() || v.Site.Kind > StatueThing) {
+		return false
 	}
 	return v.Home.inside() && len(v.People) <= mostPeople
 }
@@ -282,7 +292,7 @@ func (w *World) live() {
 	if len(v.People) == 0 {
 		w.news = append(w.news, newsEnd)
 	}
-	if w.Tick%birthEvery == 0 && v.Store >= birthCost && len(v.People) > 1 && len(v.People) < mostPeople {
+	if w.Tick%(2*birthEvery/(2+w.Huts())) == 0 && v.Store >= birthCost && len(v.People) > 1 && len(v.People) < mostPeople {
 		v.Store -= birthCost
 		w.news = append(w.news, newsBirth+w.born(0).name())
 	}
@@ -467,8 +477,10 @@ func (w *World) work(p *Person) Place {
 	if p.Child() {
 		return w.stroll(p)
 	}
-	if next, busy := w.shape(p); busy {
-		return next
+	for _, job := range [...]func(*Person) (Place, bool){w.kneel, w.shape, w.build} {
+		if next, busy := job(p); busy {
+			return next
+		}
 	}
 	p.Goal = Rest
 	if v.Store < storeMost && p.ID%3 != 0 { // every third one is a scout

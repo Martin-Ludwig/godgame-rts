@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // field is a world of meadow with the given moisture, without sea and hills.
 func field(wet int) *World {
@@ -22,7 +25,7 @@ var middle = Place{Width / 2, Height / 2}
 func TestIslands(t *testing.T) {
 	for seed := range uint64(200) {
 		w := NewWorld(seed)
-		if *w != *NewWorld(seed) {
+		if !reflect.DeepEqual(w, NewWorld(seed)) {
 			t.Fatalf("seed %d gives two worlds", seed)
 		}
 		var count [Rock + 1]int

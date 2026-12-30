@@ -18,6 +18,13 @@ var (
 	gold  = rl.Color{R: 250, G: 196, B: 80, A: 255}
 )
 
+// The pictures of what the hands hold and of what lies on the ground.
+var (
+	forceCells  = [...]int{core.Water: cellWater, core.Earth: cellEarth, core.Fire: cellFire, core.Air: cellAir}
+	matterCells = [...]int{core.Seed: cellSeed, core.Soil: cellSoil, core.Stone: cellStone, core.Ore: cellOre}
+	thingCells  = [...]int{core.StoneThing: cellStone, core.OreThing: cellOre, core.SpringThing: cellSpring}
+)
+
 // The sizes of the letters. The font has pixels, so they are multiples of 10.
 const (
 	small = 20
@@ -43,7 +50,7 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	rl.ClearBackground(ink)
 	if g.Menu == nil {
 		v.pace.Tick(dt)
-		v.world(g.Play.World)
+		v.world(g.Play.World, g.Play.Part())
 		v.cursor(g.Play, float32(dt.Seconds()))
 		v.bar(g)
 		return
@@ -52,18 +59,22 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	if g.Play != nil {
 		world = g.Play.World
 	}
-	v.world(world)
+	v.world(world, 0)
 	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, 0.72))
 	v.heading(g)
 	v.menu(g.Menu)
 }
 
-func (v *view) world(w *core.World) {
+// world draws the map. Part of the current tick has passed.
+func (v *view) world(w *core.World, part float32) {
 	for y := range core.Height {
 		for x := range core.Width {
 			v.tile(w, core.Place{X: x, Y: y})
 		}
 	}
+	home := w.Village.Home
+	v.tiles.draw(cellCamp, float32(home.X*core.TileSize), float32(home.Y*core.TileSize), core.TileSize, rl.White)
+	v.people(w, part)
 	if v.pace.Less < 1 {
 		v.clouds(w.Wind)
 	}
@@ -93,14 +104,61 @@ func (v *view) tile(w *core.World, p core.Place) {
 	if t.Ground != core.Sea && t.Wet > 45 { // the wetter, the darker
 		rl.DrawRectangleRec(rl.Rectangle{X: x, Y: y, Width: size, Height: size}, rl.Color{R: 20, G: 60, B: 130, A: uint8(t.Wet - 45)})
 	}
+	if t.Puddle() && t.Thing == core.NoThing {
+		v.tiles.draw(cellPuddle, x, y, size, rl.White)
+	}
 	if t.Plant != core.NoPlant {
 		v.tiles.draw(cellSeed+int(t.Plant-core.SeedPlant), x, y, size, rl.White)
 	}
 	if t.Thing != core.NoThing {
-		v.tiles.draw(cellStone+int(t.Thing-core.StoneThing), x, y, size, rl.White)
+		v.tiles.draw(thingCells[t.Thing], x, y, size, rl.White)
+	}
+	if t.Fruit > 0 {
+		v.tiles.draw(cellFruit+min(t.Fruit, 2)-1, x, y, size, rl.White)
+	}
+	if !w.Village.Knows(p) { // the god sees everything, the people do not
+		rl.DrawRectangleRec(rl.Rectangle{X: x, Y: y, Width: size, Height: size}, rl.Fade(ink, 0.35))
 	}
 	if t.Fire > 0 {
 		v.tiles.draw(cellFire+int(v.time*6+float32(p.X+p.Y))%2, x, y, size, rl.White)
+	}
+}
+
+// people walk smoothly between the tiles. Above them stands what they are after.
+func (v *view) people(w *core.World, part float32) {
+	const size = core.TileSize
+	for _, p := range w.Village.People {
+		x, y, step := float32(p.At.X), float32(p.At.Y), 0
+		if p.From != p.At && p.Long > 0 {
+			left := max(float32(p.Step)+1-part, 0) / float32(p.Long)
+			x += float32(p.From.X-p.At.X) * left
+			y += float32(p.From.Y-p.At.Y) * left
+			step = int(v.time*6) % 2
+		}
+		x = x*size + float32(p.ID*7%13) - 6 // side by side on the same tile
+		y = y*size + float32(p.ID*5%9) - 6
+		if p.Child() {
+			v.tiles.draw(cellChild+step, x, y, size, rl.White)
+		} else {
+			v.tiles.draw(cellPerson+step, x, y, size, rl.White)
+		}
+		if p.Fruit {
+			v.tiles.draw(cellFruit, x+8, y+6, size/2, rl.White)
+		}
+		thought := -1
+		switch {
+		case p.Goal == core.Flee:
+			thought = cellFlee
+		case p.Goal == core.Drink:
+			thought = cellThirst
+		case p.Goal == core.Eat:
+			thought = cellHunger
+		case p.Goal == core.Look:
+			thought = cellLook
+		}
+		if thought >= 0 {
+			v.tiles.draw(thought, x+4, y-20, 24, rl.White)
+		}
 	}
 }
 
@@ -150,13 +208,16 @@ func (v *view) bar(g *core.Game) {
 	default:
 		text(p.Describe(), 10, core.StripTop+3, small, ivory)
 	}
-	wind := p.World.Wind.String()
-	text(wind, core.ScreenWidth-10-rl.MeasureText(wind, small), core.StripTop+3, small, faint)
+	right := p.World.Village.Summary()
+	if wind := p.World.Wind.String(); wind != "" {
+		right = wind + ", " + right
+	}
+	text(right, core.ScreenWidth-10-rl.MeasureText(right, small), core.StripTop+3, small, faint)
 
-	v.hand(core.ForceArea, "Kraft", p.Force.String(), cellWater+int(p.Force), "L1")
-	v.hand(core.MatterArea, "Stoff", p.Matter.String(), [...]int{cellSeed, cellSoil, cellStone, cellOre}[p.Matter], "R1")
-	v.next(core.NextForceArea, cellWater+int(p.Force.Next()), "L2")
-	v.next(core.NextMatterArea, [...]int{cellSeed, cellSoil, cellStone, cellOre}[p.Matter.Next()], "R2")
+	v.hand(core.ForceArea, "Kraft", p.Force.String(), forceCells[p.Force], "L1")
+	v.hand(core.MatterArea, "Stoff", p.Matter.String(), matterCells[p.Matter], "R1")
+	v.next(core.NextForceArea, forceCells[p.Force.Next()], "L2")
+	v.next(core.NextMatterArea, matterCells[p.Matter.Next()], "R2")
 	plate(core.PauseArea, panel)
 	a := core.PauseArea
 	if showsKeys {

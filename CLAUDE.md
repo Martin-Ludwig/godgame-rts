@@ -18,6 +18,7 @@ Talk to him in German, explain concepts, he likes to learn. The game speaks Germ
 - Names, texts and tuning numbers live in `core/content.go`.
 - What differs between platforms lies in files by build tag: `input_*`, `store_*`, `update_*`, `pictures_*`, `keys_*`.
 - The world is deterministic: chance comes from `World.chance`, never from a random source, so a saved world goes on as it would have.
+- The people (`core/people.go`) decide by themselves and only know what they have seen (`Village.Mind`). Never add an order: the god changes the world, and `World.sign` tells who sees a deed. After a change to needs or growth run `go test ./core -run HelpMatters -balance -v`: alone the village shrinks slowly, with a helping god it grows.
 - Everything can be played with buttons alone, on the web also by touch. A confirms, B goes back, Start pauses. Touch targets are at least 72 px high, letters at least 20 px.
 - Pictures of buttons (`padKey`) appear only with the tag `rg35`.
 - 60 pictures a second. New effects ask `view.pace.Less` whether they may run.

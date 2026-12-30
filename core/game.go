@@ -226,15 +226,23 @@ func (p *Play) update(in Input, dt time.Duration) {
 	}
 	if force {
 		p.act(false, p.World.Cast(p.Force, p.Cursor))
+		p.World.sign(p.Cursor, p.Force == Fire)
 	}
 	if matter {
 		p.act(true, p.World.Put(p.Matter, p.Cursor))
+		p.World.sign(p.Cursor, false)
 	}
 
 	for p.rest += dt; p.rest >= tick; p.rest -= tick {
 		p.World.Step()
+		if news := p.World.takeNews(); news != "" {
+			p.say(news)
+		}
 	}
 }
+
+// Part is how much of the current tick has passed, from 0 to 1, for smooth steps.
+func (p *Play) Part() float32 { return float32(p.rest) / float32(tick) }
 
 func (p *Play) act(matter bool, message string) {
 	p.lead = matter
@@ -246,10 +254,20 @@ func (p *Play) say(s string) { p.Message, p.Fresh = s, messageTime }
 
 // Describe says in words what is at the cursor, so nobody has to tell colors apart.
 func (p *Play) Describe() string {
+	for _, q := range p.World.Village.People {
+		if q.At == p.Cursor {
+			return q.describe()
+		}
+	}
 	t := p.World.At(p.Cursor)
+	if p.Cursor == p.World.Village.Home {
+		return textHome
+	}
 	s := t.Ground.String()
 	if t.Ground != Sea {
 		switch {
+		case t.Puddle():
+			s += ", Pfütze"
 		case t.Wet > burnWet:
 			s += ", nass"
 		case t.Damp():
@@ -260,6 +278,9 @@ func (p *Play) Describe() string {
 	}
 	if t.Plant != NoPlant {
 		s += ", " + t.Plant.String()
+	}
+	if t.Fruit > 0 {
+		s += " mit Früchten"
 	}
 	if t.Thing != NoThing {
 		s += ", " + t.Thing.String()

@@ -136,9 +136,75 @@ def soil():
     return im
 
 
+def spring():
+    im, d = cell()
+    d.ellipse((1, 4, 14, 14), (150, 150, 164), INK)
+    d.ellipse((3, 6, 12, 12), (72, 144, 226), (94, 94, 110))
+    d.line((6, 9, 9, 9), (190, 226, 255))
+    return im
+
+
+def puddle():
+    im, d = cell()
+    d.ellipse((2, 6, 11, 13), (72, 134, 206))
+    d.ellipse((7, 4, 14, 10), (72, 134, 206))
+    d.line((5, 9, 8, 9), (170, 210, 246))
+    return im
+
+
+def fruit(places):
+    im, d = cell()
+    for x, y in places:
+        d.rectangle((x, y, x + 2, y + 2), (232, 66, 62), INK)
+        d.point((x + 1, y + 1), (255, 168, 120))
+    return im
+
+
+def person(step, small=False):
+    """One of the golem shapers: ocher robe, turquoise belt."""
+    im, d = cell()
+    top = 7 if small else 3
+    d.rectangle((6, 13, 7, 15 - step), INK)
+    d.rectangle((9, 13, 10, 14 + step), INK)
+    d.polygon([(7, top + 4), (9, top + 4), (12, 13), (4, 13)], (222, 156, 62), INK)
+    d.line((6, 11, 10, 11), (52, 190, 178))
+    d.ellipse((5, top - 1, 11, top + 5), (236, 190, 146), INK)
+    d.line((6, top, 10, top), (92, 56, 44), 2)
+    return im
+
+
+def camp():
+    im, d = cell()
+    d.polygon([(8, 1), (1, 14), (15, 14)], (222, 156, 62), INK)
+    d.polygon([(8, 5), (5, 14), (11, 14)], (92, 56, 44))
+    d.line((4, 9, 12, 9), (52, 190, 178))
+    return im
+
+
+def sign(kind):
+    """A thought above a head."""
+    im, d = cell()
+    d.ellipse((1, 0, 14, 12), (250, 244, 228), INK)
+    d.polygon([(6, 12), (10, 12), (8, 15)], (250, 244, 228))
+    if kind == 'water':
+        d.polygon([(8, 2), (5, 7), (6, 10), (9, 10), (10, 7)], (50, 118, 210))
+    elif kind == 'fruit':
+        d.ellipse((5, 4, 10, 9), (222, 52, 52))
+        d.line((8, 4, 9, 2), (46, 92, 44))
+    elif kind == 'look':
+        d.ellipse((3, 3, 12, 9), (52, 190, 178))
+        d.rectangle((7, 5, 8, 7), INK)
+    elif kind == 'flee':
+        d.rectangle((7, 2, 8, 7), (204, 40, 40))
+        d.rectangle((7, 9, 8, 10), (204, 40, 40))
+    return im
+
+
 CELLS = [sea(0), sea(1), speckled((222, 196, 134), [(202, 172, 110), (238, 218, 164)], 24, 2),
          meadow((152, 158, 84), (134, 138, 70), (186, 186, 108), 3), meadow((92, 150, 74), (76, 130, 64), (134, 190, 92), 3),
-         rock(), seed(), sprout(), tree(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil()]
+         rock(), seed(), sprout(), tree(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
+         spring(), puddle(), fruit([(4, 7)]), fruit([(4, 7), (9, 3)]), person(0), person(1), person(0, True), person(1, True), camp(),
+         sign('water'), sign('fruit'), sign('look'), sign('flee')]
 
 
 def paint():

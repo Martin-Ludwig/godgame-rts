@@ -22,7 +22,7 @@ func (w *World) Cast(f Force, p Place) string {
 		}
 		t.Ground++
 		if t.Ground == Rock {
-			t.Plant, t.Age, t.Fire = NoPlant, 0, 0
+			t.Plant, t.Age, t.Fire, t.Fruit = NoPlant, 0, 0, 0
 		}
 		return sayLift
 	case Fire:

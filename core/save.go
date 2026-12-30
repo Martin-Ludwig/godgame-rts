@@ -15,7 +15,10 @@ type Store interface {
 
 // saveFormat rises when older versions of the game could no longer read the file.
 // Whoever raises it teaches decode the format before: an update never loses a world.
-const saveFormat = 1
+//
+//	1: the island alone, until 0.1
+//	2: with people and a spring
+const saveFormat = 2
 
 type savedGame struct {
 	Format int    `json:"format"`
@@ -40,8 +43,14 @@ func decode(data []byte) (*Play, error) {
 	if s.World == nil || !s.Cursor.inside() || s.Force < 0 || s.Force >= forces || s.Matter < 0 || s.Matter >= matters || s.World.Wind > North {
 		return nil, errors.New("damaged")
 	}
+	if s.Format == 1 {
+		s.World.settle()
+	}
+	if !s.World.Village.valid() {
+		return nil, errors.New("damaged")
+	}
 	for _, t := range s.World.Tiles {
-		if t.Ground > Rock || t.Plant > Tree || t.Thing > OreThing {
+		if t.Ground > Rock || t.Plant > Tree || t.Thing > SpringThing {
 			return nil, errors.New("damaged")
 		}
 	}

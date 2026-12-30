@@ -45,9 +45,9 @@ func (m Matter) String() string { return [...]string{"Samen", "Boden", "Stein", 
 
 func (g Ground) String() string { return [...]string{"Meer", "Sand", "Wiese", "Fels"}[g] }
 func (p Plant) String() string  { return [...]string{"", "Samen", "Keimling", "Baum"}[p] }
-func (t Thing) String() string  { return [...]string{"", "Stein", "Erz"}[t] }
+func (t Thing) String() string  { return [...]string{"", "Stein", "Erz", "Quelle"}[t] }
 func (w Wind) String() string {
-	return [...]string{"windstill", "Wind nach Osten", "Wind nach Süden", "Wind nach Westen", "Wind nach Norden"}[w]
+	return [...]string{"", "Wind: Ost", "Wind: Süd", "Wind: West", "Wind: Nord"}[w]
 }
 
 // The numbers of the world. A tick is a tenth of a second.
@@ -65,7 +65,47 @@ const (
 	growWet  = 30 // that a plant needs to grow
 	shoreWet = 45 // beside the sea a tile never gets drier
 	burnWet  = 60 // above it nothing catches fire
+
+	puddleWet  = 80 // from here on people can drink
+	fruitEvery = 40 * TicksPerSecond
+	mostFruit  = 2
 )
+
+// The numbers of the people. Needs and health go from 0 to full.
+const (
+	full = 100
+
+	settlers   = 6
+	mostPeople = 15
+	sight      = 3 // tiles that somebody sees and remembers
+	signSight  = 7 // from so far a deed of the god is noticed
+	roam       = 6 // nobody goes farther from home without a reason
+
+	thirstEvery = 9  // ticks for one part of thirst: a minute and a half until it hurts
+	hungerEvery = 13 // the same for hunger
+	need        = 45 // they start to look for something
+	urgent      = 70 // nothing else counts
+	harmEvery   = 3  // ticks for one part of health while thirst or hunger is full
+	healEvery   = 10
+
+	walkTime  = 4 // ticks for a step
+	climbTime = 8 // for one on rock
+	lookTime  = 3 * TicksPerSecond
+	scareTime = 3 * TicksPerSecond
+	childTime = 60 * TicksPerSecond
+
+	sipWet     = 12 // that one drink takes out of a puddle
+	storeMost  = 12
+	birthEvery = 45 * TicksPerSecond
+	birthCost  = 4 // fruit out of the store
+)
+
+// names are given in this order, again and again.
+var names = [...]string{"Oru", "Tala", "Bem", "Iska", "Dorn", "Mira", "Kolo", "Senna", "Rurik", "Alwa", "Tibo", "Hedda", "Juno", "Pell", "Wanda", "Emso"}
+
+func (g Goal) String() string {
+	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht"}[g]
+}
 
 // What the game answers.
 const (
@@ -86,7 +126,14 @@ const (
 	sayOre     = "Erz liegt da"
 	saySunk    = "Es versinkt im Meer"
 	sayBurning = "Hier brennt es"
-	sayStart   = "Lege einen Samen auf die Wiese"
+	sayStart   = "Dein Volk sucht Wasser und Nahrung"
+
+	newsSpring = "Dein Volk hat die Quelle gefunden"
+	newsBirth  = "Ein Kind ist geboren: "
+	newsThirst = " ist verdurstet"
+	newsHunger = " ist verhungert"
+	newsBurnt  = " ist verbrannt"
+	newsEnd    = "Dein Volk ist ausgestorben"
 )
 
 // Labels of the menus.
@@ -102,6 +149,9 @@ const (
 	textReplace  = "Alte Welt ersetzen"
 	textPaused   = "Pause"
 	textSure     = "Neue Welt?"
+	textHome     = "Lager deines Volkes"
+	textPeople   = "Volk "
+	textStore    = ", Vorrat "
 )
 
 // Next is what the hand holds after a change.

@@ -33,6 +33,7 @@ const (
 	NoThing Thing = iota
 	StoneThing
 	OreThing
+	SpringThing // fresh water, it never runs dry
 )
 
 const (
@@ -51,13 +52,20 @@ type Tile struct {
 	Wet    int    `json:"w,omitempty"` // 0 to fullWet
 	Age    int    `json:"a,omitempty"` // ticks since the plant last changed
 	Fire   int    `json:"f,omitempty"` // ticks it still burns
+	Fruit  int    `json:"r,omitempty"` // on a tree
 }
 
 // Damp reports whether a plant grows here.
 func (t Tile) Damp() bool { return t.Wet >= growWet }
 
+// Puddle reports whether so much water stands here that people can drink it.
+func (t Tile) Puddle() bool { return t.Ground != Sea && t.Wet >= puddleWet }
+
 // Place is a square on the map.
 type Place struct{ X, Y int }
+
+// far is the number of steps between two places without obstacles.
+func (p Place) far(q Place) int { return max(p.X-q.X, q.X-p.X) + max(p.Y-q.Y, q.Y-p.Y) }
 
 func (p Place) inside() bool { return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height }
 
@@ -73,6 +81,9 @@ type World struct {
 	Wind     Wind                 `json:"wind"`
 	WindLeft int                  `json:"windLeft"`
 	Tiles    [Height * Width]Tile `json:"tiles"`
+	Village  Village              `json:"village"`
+
+	news []string // what happened, until somebody reads it
 }
 
 // NewWorld makes an island. The same seed always gives the same one.
@@ -106,7 +117,7 @@ func NewWorld(seed uint64) *World {
 			if t.Ground == Meadow {
 				t.Wet = 15 + int(w.chance(p, 1)*40)
 				if w.chance(p, 2) < 0.12 {
-					t.Plant, t.Wet = Tree, 55
+					t.Plant, t.Wet, t.Fruit = Tree, 55, 1
 				}
 			}
 			if t.Ground == Rock && w.chance(p, 3) < 0.25 {
@@ -115,7 +126,8 @@ func NewWorld(seed uint64) *World {
 		}
 	}
 	middle := w.At(Place{Width / 2, Height / 2}) // here the player starts
-	*middle = Tile{Ground: Meadow, Wet: fullWet}
+	*middle = Tile{Ground: Meadow, Wet: burnWet}
+	w.settle()
 	return w
 }
 
@@ -162,6 +174,7 @@ func (w *World) Step() {
 			w.grow(p, &before)
 		}
 	}
+	w.live()
 }
 
 func (w *World) dry(p Place) {
@@ -171,7 +184,7 @@ func (w *World) dry(p Place) {
 	}
 	least := 0
 	for _, d := range around {
-		if n := p.plus(d); n.inside() && w.At(n).Ground == Sea {
+		if n := p.plus(d); n.inside() && (w.At(n).Ground == Sea || w.At(n).Thing == SpringThing) {
 			least = shoreWet
 		}
 	}
@@ -194,7 +207,7 @@ func (w *World) burn(p Place, before *[Height * Width]Tile) {
 	t.Fire--
 	t.Wet = max(t.Wet-1, 0)
 	if t.Fire == 0 {
-		t.Plant, t.Age = NoPlant, 0
+		t.Plant, t.Age, t.Fruit = NoPlant, 0, 0
 	}
 	for i, d := range around {
 		odds := 0.012
@@ -224,6 +237,9 @@ func (w *World) grow(p Place, before *[Height * Width]Tile) {
 		return
 	}
 	t.Age++
+	if t.Plant == Tree && t.Fruit < mostFruit && (w.Tick+p.X*37+p.Y*91)%fruitEvery == 0 {
+		t.Fruit++
+	}
 	switch {
 	case t.Plant < Tree && t.Age >= growTime:
 		t.Plant++

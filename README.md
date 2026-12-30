@@ -2,9 +2,10 @@
 
 Du bist ein Gott, der nur Anfänge erschaffen kann, und dein Volk muss daraus selbst etwas machen.
 
-Version 0.1 ist das Fundament: eine kleine Insel, ein Cursor und zwei Hände. Die linke Hand
-wirkt Kräfte (Wasser, Erde, Feuer, Luft), die rechte legt Stoffe (Samen, Boden, Stein, Erz).
-Samen wachsen nur mit Feuchte und Zeit, Feuer folgt dem Wind. Ein Volk gibt es noch nicht.
+Eine kleine Insel, sechs Bewohner und deine zwei Hände. Die linke wirkt Kräfte (Wasser, Erde,
+Feuer, Luft), die rechte legt Stoffe (Samen, Boden, Stein, Erz). Die Bewohner suchen selbst
+Wasser und Nahrung. Befehle gibt es nicht: Sie kommen, um deine Taten anzusehen, und fliehen
+vor Feuer. Was dunkel ist, siehst nur du. Ein Gegner fehlt noch.
 
 ## Starten und bauen
 

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"go/parser"
 	"go/token"
@@ -262,5 +263,29 @@ func TestPace(t *testing.T) {
 	}
 	if l := run(func(int) time.Duration { return time.Second / 30 }); l != 0 {
 		t.Errorf("effects are gone (%d) although it does not help", l)
+	}
+}
+
+// Whoever played 0.1 keeps the island and finds people on it.
+func TestOldSave(t *testing.T) {
+	old := NewWorld(4)
+	for i := range old.Tiles {
+		if old.Tiles[i].Thing == SpringThing {
+			old.Tiles[i].Thing = NoThing
+		}
+	}
+	tiles, _ := json.Marshal(old.Tiles)
+	m := &memory{data: []byte(`{"format":1,"world":{"seed":4,"tick":900,"wind":0,"windLeft":0,"tiles":` + string(tiles) + `},"cursor":{"X":2,"Y":3},"force":1,"matter":2}`)}
+	g := open(m)
+	if g.Play == nil {
+		t.Fatal("the old world is lost")
+	}
+	if g.Play.World.Tick != 900 || g.Play.Force != Earth || len(g.Play.World.Village.People) != settlers {
+		t.Errorf("tick %d, %d people", g.Play.World.Tick, len(g.Play.World.Village.People))
+	}
+	for i, tile := range g.Play.World.Tiles {
+		if tile.Ground != old.Tiles[i].Ground {
+			t.Fatal("another island")
+		}
 	}
 }

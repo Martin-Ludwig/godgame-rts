@@ -21,6 +21,19 @@ const (
 	cellEarth
 	cellAir
 	cellSoil
+	cellSpring
+	cellPuddle
+	cellFruit
+	cellFruit2
+	cellPerson
+	cellPerson2
+	cellChild
+	cellChild2
+	cellCamp
+	cellThirst
+	cellHunger
+	cellLook
+	cellFlee
 )
 
 const cellSize = 16
@@ -35,7 +48,13 @@ var plain = [...]rl.Color{
 	cellOre: {R: 250, G: 176, B: 62, A: 255}, cellFire: {R: 214, G: 62, B: 40, A: 255},
 	cellFire2: {R: 250, G: 146, B: 48, A: 255}, cellWater: {R: 72, G: 144, B: 226, A: 255},
 	cellEarth: {R: 138, G: 96, B: 62, A: 255}, cellAir: {R: 226, G: 240, B: 246, A: 255},
-	cellSoil: {R: 104, G: 66, B: 44, A: 255},
+	cellSoil: {R: 104, G: 66, B: 44, A: 255}, cellSpring: {R: 72, G: 144, B: 226, A: 255},
+	cellPuddle: {R: 72, G: 134, B: 206, A: 255}, cellFruit: {R: 232, G: 66, B: 62, A: 255},
+	cellFruit2: {R: 232, G: 66, B: 62, A: 255}, cellPerson: {R: 250, G: 206, B: 120, A: 255},
+	cellPerson2: {R: 250, G: 206, B: 120, A: 255}, cellChild: {R: 255, G: 232, B: 190, A: 255},
+	cellChild2: {R: 255, G: 232, B: 190, A: 255}, cellCamp: {R: 222, G: 156, B: 62, A: 255},
+	cellThirst: {R: 50, G: 118, B: 210, A: 255}, cellHunger: {R: 222, G: 52, B: 52, A: 255},
+	cellLook: {R: 52, G: 190, B: 178, A: 255}, cellFlee: {R: 204, G: 40, B: 40, A: 255},
 }
 
 // tiles is the picture with all cells. In the browser it may come after the game has

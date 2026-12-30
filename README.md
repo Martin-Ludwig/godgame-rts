@@ -43,4 +43,5 @@ nicht, steht der Grund in `/roms/ports/godgame/log.txt`. Der Spielstand liegt in
 
 Entwickelt wird auf `dev`. Für eine Version `core/VERSION` erhöhen und `dev` nach `main`
 mergen. Die Action testet, baut, veröffentlicht auf GitHub Pages und setzt danach den Tag
-`vX.Y.Z`. Einmalig nötig: Settings > Pages > Source "GitHub Actions".
+`vX.Y.Z`. Einmalig nötig: Settings > Pages > Source "GitHub Actions" und
+unter Settings > Environments > `github-pages` eine Regel, die `main` erlaubt.

@@ -20,6 +20,7 @@ var (
 	faint = rl.Color{R: 184, G: 176, B: 200, A: 255}
 	gold  = rl.Color{R: 250, G: 196, B: 80, A: 255}
 	alarm = rl.Color{R: 255, G: 122, B: 38, A: 255}
+	magic = rl.Color{R: 84, G: 240, B: 226, A: 255}
 )
 
 // The pictures of what the hands hold and of what lies on the ground.
@@ -78,6 +79,7 @@ func (v *view) world(w *core.World, part float32) {
 	}
 	home := w.Village.Home
 	v.tiles.draw(cellCamp, float32(home.X*core.TileSize), float32(home.Y*core.TileSize), core.TileSize, rl.White)
+	v.golems(w, part)
 	v.people(w, part)
 	v.raid(w, part)
 	if v.pace.Less < 1 {
@@ -160,6 +162,32 @@ func (v *view) people(w *core.World, part float32) {
 		}
 		if p.Health < 90 {
 			health(x, y, p.Health)
+		}
+	}
+}
+
+// golems draws them and the magic around the matter that is about to become one.
+func (v *view) golems(w *core.World, part float32) {
+	const size = core.TileSize
+	for _, g := range w.Village.Golems {
+		x, y, foot := v.between(g.From, g.At, g.Step, g.Long, part)
+		x += float32(g.ID*5%9) - 4
+		v.tiles.draw(cellStoneGolem+2*int(g.Clay)+foot, x, y-4, size, rl.White)
+		if g.Health < 100 {
+			health(x, y-2, g.Health)
+		}
+	}
+	for _, p := range w.Village.People {
+		if p.Goal != core.Shape || p.Work == 0 {
+			continue
+		}
+		x, y := float32(p.Mark.X*size+size/2), float32(p.Mark.Y*size+size/2)
+		done := p.Shaped()
+		rl.DrawCircleLines(int32(x), int32(y), 20, rl.Fade(magic, 0.5))
+		for i := range 4 { // sparks that come closer
+			angle := float64(v.time)*3 + float64(i)*math.Pi/2
+			far := 22 - 14*done
+			rl.DrawRectangleRec(rl.Rectangle{X: x + far*float32(math.Cos(angle)) - 2, Y: y + far*float32(math.Sin(angle)) - 2, Width: 5, Height: 5}, magic)
 		}
 	}
 }

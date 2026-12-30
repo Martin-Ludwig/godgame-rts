@@ -21,6 +21,7 @@ const (
 	Look
 	Flee
 	Fight
+	Shape
 )
 
 // Person is one of the people.
@@ -39,6 +40,7 @@ type Person struct {
 	Age    int   `json:"age"`             // in ticks
 	Fruit  bool  `json:"fruit,omitempty"` // carried home
 	Scared int   `json:"scared,omitempty"`
+	Work   int   `json:"work,omitempty"` // on a golem
 }
 
 // Child reports whether the person is too young to work.
@@ -71,13 +73,20 @@ type Village struct {
 	Home   Place               `json:"home"`
 	People []Person            `json:"people"`
 	Store  int                 `json:"store"` // fruit
-	Born   int                 `json:"born"`  // how many there have ever been
+	Golems []Golem             `json:"golems,omitempty"`
+	Shaped int                 `json:"shaped,omitempty"` // golems there have ever been
+	Born   int                 `json:"born"`             // how many there have ever been
 	Mind   [Height * Width]int `json:"mind"`
 }
 
 func (v *Village) valid() bool {
 	for _, p := range v.People {
-		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Fight {
+		if !p.At.inside() || !p.From.inside() || p.ID < 0 || p.Goal > Shape {
+			return false
+		}
+	}
+	for _, g := range v.Golems {
+		if !g.At.inside() || !g.From.inside() || g.Clay > OfOre {
 			return false
 		}
 	}
@@ -91,7 +100,11 @@ func (v *Village) remembers(p Place, what int) bool { return v.Mind[p.Y*Width+p.
 
 // Summary says how many there are and what they have stored.
 func (v *Village) Summary() string {
-	return textPeople + strconv.Itoa(len(v.People)) + textStore + strconv.Itoa(v.Store)
+	golems := ""
+	if n := len(v.Golems); n > 0 {
+		golems = textGolems + strconv.Itoa(n)
+	}
+	return textPeople + strconv.Itoa(len(v.People)) + golems + textStore + strconv.Itoa(v.Store)
 }
 
 func (w *World) open(p Place) bool {
@@ -151,6 +164,11 @@ func (w *World) settle() {
 	}
 	w.Village = Village{Home: home}
 	*w.At(home) = Tile{Ground: Meadow, Wet: shoreWet} // also where a player left no meadow at all
+	for i := range w.Tiles {                          // what golems are made of comes from the god
+		if (Place{i % Width, i / Width}).far(home) <= shapeNear && w.Tiles[i].Thing == OreThing {
+			w.Tiles[i].Thing = NoThing
+		}
+	}
 	for range settlers {
 		w.born(childTime)
 	}
@@ -442,10 +460,16 @@ func (w *World) work(p *Person) Place {
 		}
 		return step
 	}
-	p.Goal = Rest
+	if p.Goal != Shape {
+		p.Goal = Rest
+	}
 	if p.Child() {
 		return w.stroll(p)
 	}
+	if next, busy := w.shape(p); busy {
+		return next
+	}
+	p.Goal = Rest
 	if v.Store < storeMost && p.ID%3 != 0 { // every third one is a scout
 		step, steps, found := w.route(p.At, p.ID, func(q Place) bool { return v.remembers(q, food) })
 		if found {

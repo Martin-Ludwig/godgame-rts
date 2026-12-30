@@ -221,12 +221,29 @@ def robot(step):
     return im
 
 
+def golem(step, body, light, dark, eyes):
+    """Round and heavy, with a warm glow: made by hands."""
+    im, d = cell()
+    d.ellipse((3, 11, 7, 15 - step), dark, INK)
+    d.ellipse((8, 11, 12, 14 + step), dark, INK)
+    d.ellipse((0, 5 + step, 4, 12), dark, INK)
+    d.ellipse((11, 6 - step, 15, 12), dark, INK)
+    d.ellipse((2, 2, 13, 13), body, INK)
+    d.arc((4, 3, 11, 10), 190, 280, light)
+    d.point([(5, 6), (6, 6), (9, 6), (10, 6)], eyes)
+    d.point([(7, 9), (8, 9), (7, 10), (8, 10)], (255, 190, 84))
+    return im
+
+
+STONE = ((150, 150, 164), (210, 210, 222), (112, 112, 126), (84, 240, 226))
+IRON = ((186, 116, 58), (250, 190, 110), (128, 78, 48), (84, 240, 226))
+
 CELLS = [sea(0), sea(1), speckled((222, 196, 134), [(202, 172, 110), (238, 218, 164)], 24, 2),
          meadow((152, 158, 84), (134, 138, 70), (186, 186, 108), 3), meadow((92, 150, 74), (76, 130, 64), (134, 190, 92), 3),
          rock(), seed(), sprout(), tree(), stone(), ore(), fire(0), fire(1), water(), earth(), air(), soil(),
          spring(), puddle(), fruit([(4, 7)]), fruit([(4, 7), (9, 3)]), person(0), person(1), person(0, True), person(1, True), camp(),
          sign('water'), sign('fruit'), sign('look'), sign('flee'),
-         ship(), robot(0), robot(1)]
+         ship(), robot(0), robot(1), golem(0, *STONE), golem(1, *STONE), golem(0, *IRON), golem(1, *IRON)]
 
 
 def paint():

@@ -104,8 +104,25 @@ const (
 var names = [...]string{"Oru", "Tala", "Bem", "Iska", "Dorn", "Mira", "Kolo", "Senna", "Rurik", "Alwa", "Tibo", "Hedda", "Juno", "Pell", "Wanda", "Emso"}
 
 func (g Goal) String() string {
-	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht", "kämpft"}[g]
+	return [...]string{"ruht sich aus", "sucht Wasser", "sucht Nahrung", "erkundet die Insel", "sammelt Früchte", "bringt Früchte heim", "sieht dein Zeichen an", "flieht", "kämpft", "formt einen Golem"}[g]
 }
+
+func (c Clay) String() string { return [...]string{"Steingolem", "Erzgolem"}[c] }
+
+// The numbers of the golems, for one of stone and one of ore.
+const (
+	peoplePerGolem = 3 // so many adults keep one awake
+	shapeNear      = 3 // matter has to lie so close to the camp
+	shapeCost      = 3 // fruit out of the store
+	shapeTime      = 8 * TicksPerSecond
+	golemBeat      = 12
+)
+
+var (
+	golemTime  = [...]int{OfStone: 8, OfOre: 6}
+	golemHit   = [...]int{OfStone: 20, OfOre: 26}
+	golemReach = [...]int{OfStone: 6, OfOre: 12} // tiles from the camp in which they fight
+)
 
 // The numbers of the machine people.
 const (
@@ -152,6 +169,9 @@ const (
 	sayIsSoil  = "Hier ist schon Wiese"
 	saySand    = "Aus Meer wird Sand"
 	sayStone   = "Ein Stein liegt da"
+	sayShape   = "Daraus kann ein Golem werden"
+	sayNoRoom  = "Zu wenig Leute für noch einen Golem"
+	sayMend    = "Der Golem ist wieder ganz"
 	sayOre     = "Erz liegt da"
 	saySunk    = "Es versinkt im Meer"
 	sayBurning = "Hier brennt es"
@@ -163,6 +183,9 @@ const (
 	newsHunger = " ist verhungert"
 	newsBurnt  = " ist verbrannt"
 	newsFallen = " ist gefallen"
+
+	newsAwake    = " erweckt einen "
+	newsCrumbled = " ist zerfallen"
 
 	newsShip    = "Ein Schiff der Maschinenmenschen!"
 	newsLanded  = "Die Maschinen landen"
@@ -189,6 +212,7 @@ const (
 	textSure     = "Neue Welt?"
 	textHome     = "Lager deines Volkes"
 	textPeople   = "Volk "
+	textGolems   = ", Golems "
 	textStore    = ", Vorrat "
 	textRobot    = "Maschine"
 	textShip     = "Schiff der Maschinenmenschen"

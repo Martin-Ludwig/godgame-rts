@@ -19,7 +19,8 @@ type Store interface {
 //	1: the island alone, until 0.1
 //	2: with people and a spring
 //	3: with the machine people
-const saveFormat = 3
+//	4: with golems
+const saveFormat = 4
 
 type savedGame struct {
 	Format int    `json:"format"`

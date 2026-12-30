@@ -177,6 +177,7 @@ func (w *World) Step() {
 		}
 	}
 	w.live()
+	w.stand()
 	w.attack()
 }
 

@@ -11,6 +11,9 @@ Nach fünf Minuten kommt das erste Schiff der Maschinenmenschen, danach alle vie
 mehr. Du siehst es eine Minute vorher. Matsch bremst die Maschinen und lässt sie rosten, Mauern
 halten sie auf, Erz lockt sie an, und wer genug geladen hat, zieht ab.
 
+Legst du Stein oder Erz höchstens drei Felder vom Lager ab, formt dein Volk daraus einen Golem.
+Das kostet drei Früchte aus dem Vorrat, und je drei Erwachsene halten einen Golem wach.
+
 ## Starten und bauen
 
 | Ziel | Befehl | Ergebnis |

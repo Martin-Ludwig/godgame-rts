@@ -35,6 +35,16 @@ var gods = []struct {
 			}
 		}
 	}},
+	{"golems", func(w *World, s int) { // three stones beside the camp in time
+		if s < 3 {
+			for _, d := range around[:s+1] {
+				if p := w.Village.Home.plus(d); w.At(p).Thing == NoThing {
+					w.At(p).Plant = NoPlant
+					w.Put(Stone, p)
+				}
+			}
+		}
+	}},
 	{"quake", func(w *World, s int) {
 		if r := w.Raid.Robots; len(r) > 0 && s%3 == 0 {
 			w.Cast(Earth, r[s%len(r)].At)

@@ -277,6 +277,11 @@ func (p *Play) Describe() string {
 			return m.describe()
 		}
 	}
+	for _, g := range p.World.Village.Golems {
+		if g.At == p.Cursor {
+			return g.describe()
+		}
+	}
 	if s := p.World.Raid.Ship; s != nil && *s == p.Cursor {
 		return textShip
 	}

@@ -37,6 +37,10 @@ const (
 	cellShip
 	cellRobot
 	cellRobot2
+	cellStoneGolem
+	cellStoneGolem2
+	cellOreGolem
+	cellOreGolem2
 )
 
 const cellSize = 16
@@ -59,7 +63,9 @@ var plain = [...]rl.Color{
 	cellThirst: {R: 50, G: 118, B: 210, A: 255}, cellHunger: {R: 222, G: 52, B: 52, A: 255},
 	cellLook: {R: 52, G: 190, B: 178, A: 255}, cellFlee: {R: 204, G: 40, B: 40, A: 255},
 	cellShip: {R: 112, G: 118, B: 134, A: 255}, cellRobot: {R: 242, G: 122, B: 38, A: 255},
-	cellRobot2: {R: 242, G: 122, B: 38, A: 255},
+	cellRobot2:     {R: 242, G: 122, B: 38, A: 255},
+	cellStoneGolem: {R: 150, G: 150, B: 164, A: 255}, cellStoneGolem2: {R: 150, G: 150, B: 164, A: 255},
+	cellOreGolem: {R: 186, G: 116, B: 58, A: 255}, cellOreGolem2: {R: 186, G: 116, B: 58, A: 255},
 }
 
 // tiles is the picture with all cells. In the browser it may come after the game has

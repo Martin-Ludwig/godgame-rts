@@ -198,6 +198,12 @@ func (w *World) command(m *Robot) Place {
 		m.Duty = Leave
 	}
 	if m.Duty != Leave {
+		for i := range v.Golems { // the largest first
+			if g := &v.Golems[i]; g.At.far(m.At) <= 1 {
+				g.Health, m.Wait, m.Duty = g.Health-robotHit/2, robotBeat, Hunt
+				return m.At
+			}
+		}
 		for i := range v.People { // whoever stands in the way is hit
 			if p := &v.People[i]; p.At.far(m.At) <= 1 {
 				p.Health, m.Wait = p.Health-robotHit, robotBeat

@@ -81,10 +81,21 @@ func (w *World) Put(m Matter, p Place) string {
 		}
 		t.Ground = Meadow
 		return saySoil
-	case Stone:
-		return w.lay(t, StoneThing, sayStone)
-	case Ore:
-		return w.lay(t, OreThing, sayOre)
+	case Stone, Ore:
+		if w.mend(m, p) {
+			return sayMend
+		}
+		thing, say := StoneThing, sayStone
+		if m == Ore {
+			thing, say = OreThing, sayOre
+		}
+		if p.far(w.Village.Home) <= shapeNear && len(w.Village.People) > 0 {
+			say = sayShape
+			if !w.Village.room() {
+				say = sayNoRoom
+			}
+		}
+		return w.lay(t, thing, say)
 	}
 	return ""
 }

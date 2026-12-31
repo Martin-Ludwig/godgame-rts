@@ -20,7 +20,12 @@ und ein Zeichen am Rand des Nebels lockt es dorthin. Draußen warten Ruinen, Que
 Orks und die Festung der Maschinen. Golems aus Erz greifen entdeckte Lager von selbst an.
 
 Eine neue Welt beginnt auf Wunsch mit einer Einführung: acht kurze Aufgaben, bis dahin greift niemand
-an. Das Handbuch im Haupt- und Pausenmenü zeigt zum Durchblättern alle Kombos aus Kräften und Stoffen.
+an. Das Handbuch (das Buch unten in der Mitte, auch im Haupt- und Pausenmenü) zeigt in einer Übersicht
+alle Kombos aus Kräften und Stoffen, jede mit einer eigenen Seite zum Durchblättern.
+
+Jede Kraft trifft auch Feinde: Feuer verbrennt sie, Erde lässt sie wanken, Wasser schadet ein wenig, und
+ein Windstoß wirft sie fort, treibt Flammen an und bläst Nebel weg. Der Wind weht immer vom Lager weg,
+durch das gewählte Feld. Danach sammelt sich die Kraft zwei bis drei Sekunden.
 
 Goldene Ringe zeigen, worum jemand bittet: Regen, einen Samen, Stein für eine Hütte oder Erz für
 einen Golem. Erfüllte Wünsche lassen das Dorf wachsen, und zum Dank baut es dir eine Statue. Wolken
@@ -58,11 +63,12 @@ nicht, steht der Grund in `/roms/ports/godgame/log.txt`. Der Spielstand liegt in
 | Kraft wirken | L1 | Q | Feld "Kraft" |
 | Stoff legen | R1 | E | Feld "Stoff" |
 | Andere Kraft, anderer Stoff | L2, R2 | 1, 2 | Felder außen |
+| Handbuch | Pausenmenü | H | Buch unten in der Mitte |
 | Zu Wunsch, Feind oder Lager springen | X | Tab | Zeichen am Rand |
 | Weltkarte | Y | M | im Pausenmenü |
 | Bestätigen, letzte Hand noch einmal | A | Enter | |
 | Zurück | B | Esc | |
-| Pause | Start | P | Feld in der Mitte |
+| Pause | Start | P | Symbol oben rechts |
 | Tempo 1x, 2x, 4x | Select | T | im Pausenmenü |
 
 ## Veröffentlichen

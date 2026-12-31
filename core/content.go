@@ -226,14 +226,46 @@ func (d Duty) String() string {
 	return [...]string{"marschiert", "holt Erz", "plündert", "greift an", "zieht ab", "lauert"}[d]
 }
 
+// What the forces do at once.
+const (
+	fireHarm  = 20
+	quakeHarm = 12
+	waterHarm = 4
+	gustHarm  = 5
+	gustReach = 3 // tiles around the hand
+	gustPush  = 2 // so far enemies fly
+	gustStun  = 15
+	mistReach = 6
+	windPush  = 3  // so much faster are clouds in the wind
+	grassTime = 25 // that flames last on bare ground
+)
+
+// rest is how long a force gathers before it can be used again, in ticks.
+var rest = [...]int{Water: 8, Earth: 25, Fire: 30, Air: 25}
+
+func (w Wind) toward() string {
+	return [...]string{"", "nach Osten", "nach Süden", "nach Westen", "nach Norden"}[w]
+}
+
 // What the game answers.
 const (
+	sayGust   = "Windstoß "
+	sayFlames = "Flammen schlagen hoch"
+	saySteam  = "Das Meer dampft"
+	sayOneFoe = ", ein Feind getroffen"
+	sayFoes   = " Feinde getroffen"
+	sayRest   = " sammelt sich noch"
+
+	markOut   = "gelöscht"
+	markGrows = "wächst"
+	markMist  = "Nebel weg"
+	markWhole = "geheilt"
+
 	sayRain    = "Es regnet"
 	sayLift    = "Der Boden hebt sich"
-	sayTop     = "Höher geht es nicht"
+	sayTop     = "Der Fels bebt, höher geht es nicht"
 	sayFire    = "Es brennt"
 	sayTooWet  = "Zu nass für Feuer"
-	sayNoFuel  = "Hier brennt nichts"
 	saySeed    = "Der Samen liegt in der Erde"
 	saySeaSeed = "Im Meer wächst nichts"
 	sayNoSeed  = "Samen brauchen eine Wiese"
@@ -322,6 +354,7 @@ const (
 	textAtlas    = "Weltkarte"
 	textMist     = "Unbekanntes Land"
 	textGuide    = "Handbuch"
+	textIndex    = "Übersicht"
 	textClose    = "Schließen"
 	textTeach    = "Mit Einführung"
 	textSkip     = "Einführung aus"

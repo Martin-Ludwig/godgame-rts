@@ -1,5 +1,7 @@
 package core
 
+import "strconv"
+
 // The sky does something by itself: clouds cross the island and bring rain, some of them
 // lightning. They go where the wind blows, so the god can lead them to a dry forest or
 // over the machines.
@@ -27,6 +29,17 @@ func (c Cloud) At() Place {
 	return Place{(c.X + cloudSteps/2) / cloudSteps, (c.Y + cloudSteps/2) / cloudSteps}
 }
 
+// Way is the step from tile to tile along the wind, none while it is calm.
+func (w Wind) Way() Place {
+	if w == Calm {
+		return Place{}
+	}
+	return around[w-1]
+}
+
+// WindPart is how much of the wind is left, from 1 to 0.
+func (w *World) WindPart() float32 { return min(float32(w.WindLeft)/windTime, 1) }
+
 // Bolt is the last lightning.
 type Bolt struct {
 	At   Place `json:"at"`
@@ -47,6 +60,9 @@ func (w *World) weather() {
 		way = w.Wind
 	}
 	d := around[way-1]
+	if w.Wind != Calm { // it chases them
+		d = Place{d.X * windPush, d.Y * windPush}
+	}
 	c.X, c.Y = c.X+d.X, c.Y+d.Y
 	home := w.Village.Home
 	if at := c.At(); max(abs(at.X-home.X), abs(at.Y-home.Y)) > cloudFar+1 { // it dissolves
@@ -109,6 +125,7 @@ func (w *World) strike(at Place) {
 		if m.At.far(at) <= 1 {
 			m.Health, m.Wait = m.Health-boltHit, quakeTime
 			w.news = append(w.news, newsBoltHits)
+			w.mark(m.At, HarmMark, "-"+strconv.Itoa(boltHit))
 		}
 	})
 	w.shake(at, boltHit)

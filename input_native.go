@@ -38,6 +38,7 @@ var (
 	bindFaster     = binding{[]int32{rl.KeyT}, []int32{rl.GamepadButtonMiddleLeft}}
 	bindNextMatter = binding{[]int32{rl.KeyTwo}, []int32{rl.GamepadButtonRightTrigger2}}
 	bindJump       = binding{[]int32{rl.KeyTab}, []int32{rl.GamepadButtonRightFaceLeft}}
+	bindGuide      = binding{[]int32{rl.KeyH}, nil}
 	bindAtlas      = binding{[]int32{rl.KeyM}, []int32{rl.GamepadButtonRightFaceUp}}
 )
 
@@ -85,6 +86,7 @@ func newInputReader() func() core.Input {
 			NextMatter: bindNextMatter.pressed(),
 			Faster:     bindFaster.pressed(),
 			Jump:       bindJump.pressed(),
+			Guide:      bindGuide.pressed(),
 			Atlas:      bindAtlas.pressed(),
 		}
 		mouse := core.Point{X: rl.GetMouseX(), Y: rl.GetMouseY()}

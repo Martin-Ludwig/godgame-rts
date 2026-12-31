@@ -337,6 +337,9 @@ func (w *World) shake(at Place, harm int) bool {
 			harm /= 3
 		}
 		l.Health -= harm
+		if harm > 0 {
+			w.mark(at, HarmMark, "-"+strconv.Itoa(harm))
+		}
 		l.Shaken = w.Tick + shakeTime
 	}
 	return true

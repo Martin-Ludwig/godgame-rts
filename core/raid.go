@@ -360,15 +360,6 @@ func (w *World) command(m *Robot) Place {
 	return step
 }
 
-// quake shakes the machines around a place where the god raises the ground.
-func (w *World) quake(at Place) {
-	w.foes(func(m *Robot) {
-		if m.At.far(at) <= 1 {
-			m.Wait, m.Health = quakeTime, m.Health-5
-		}
-	})
-}
-
 // foe returns the nearest machine that somebody can see from here.
 func (w *World) foe(at Place) *Robot {
 	var near *Robot

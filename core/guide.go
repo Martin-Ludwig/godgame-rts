@@ -70,27 +70,56 @@ func (g *Game) PageNumber() string {
 // The three buttons below a page.
 const (
 	pageBack = iota
-	pageClose
+	pageAll
 	pageNext
 )
 
+// The overview shows every page as a tile.
+const (
+	indexColumns = 8
+	indexTop     = 52
+	indexWidth   = ScreenWidth / indexColumns
+	indexHeight  = 82
+)
+
+// openGuide shows the overview. From there it goes back to where the player was.
 func (g *Game) openGuide() {
-	back := g.openTitle
-	if g.Screen == PauseScreen {
-		back = g.openPause
+	g.bookmark = g.resume
+	switch g.Screen {
+	case PauseScreen:
+		g.bookmark = g.openPause
+	case TitleScreen:
+		g.bookmark = g.openTitle
 	}
 	if g.Play != nil {
 		g.Play.read = true
 	}
+	g.openIndex()
+}
+
+func (g *Game) openIndex() {
+	m := &Menu{Selected: g.page, back: g.bookmark}
+	for i := range Guide {
+		x, y := int32(i%indexColumns), int32(i/indexColumns)
+		m.Buttons = append(m.Buttons, Button{Label: Guide[i].Title, Area: Rect{x * indexWidth, indexTop + y*indexHeight, indexWidth, indexHeight}, do: func() {
+			g.page = i
+			g.openPage()
+		}})
+	}
+	m.Buttons = append(m.Buttons, Button{Label: textClose, Area: Rect{170, ScreenHeight - 12 - buttonHeight + 4, buttonWidth, buttonHeight}, do: g.bookmark})
+	g.show(IndexScreen, m)
+}
+
+func (g *Game) openPage() {
 	turn := func(by int) func() {
 		return func() { g.page = (g.page + by + len(Guide)) % len(Guide) }
 	}
 	const wide, top = 204, ScreenHeight - 12 - buttonHeight
 	area := func(i int32) Rect { return Rect{8 + i*(wide+buttonGap), top, wide, buttonHeight} }
-	g.show(GuideScreen, &Menu{Selected: pageNext, back: back, Buttons: []Button{
-		pageBack:  {Label: textBack, Area: area(0), do: turn(-1)},
-		pageClose: {Label: textClose, Area: area(1), do: back},
-		pageNext:  {Label: textResume, Area: area(2), do: turn(1)},
+	g.show(GuideScreen, &Menu{Selected: pageNext, back: g.openIndex, Buttons: []Button{
+		pageBack: {Label: textBack, Area: area(0), do: turn(-1)},
+		pageAll:  {Label: textIndex, Area: area(1), do: g.openIndex},
+		pageNext: {Label: textResume, Area: area(2), do: turn(1)},
 	}})
 }
 

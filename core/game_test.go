@@ -228,7 +228,7 @@ func TestTouch(t *testing.T) {
 	if g.Play.Cursor != g.Play.World.Village.Home.plus(Place{5 - 10, 7 - 6}) || g.Play.Deed.No != 0 {
 		t.Errorf("a tap on the map: cursor %v, %d deeds", g.Play.Cursor, g.Play.Deed.No)
 	}
-	for _, a := range []Rect{NextForceArea, ForceArea, PauseArea, MatterArea, NextMatterArea} {
+	for _, a := range []Rect{NextForceArea, ForceArea, PauseArea, GuideArea, MatterArea, NextMatterArea} {
 		if a.H < 72 || a.W < 72 || a.X+a.W > ScreenWidth || a.Y+a.H > ScreenHeight {
 			t.Errorf("button at %v", a)
 		}

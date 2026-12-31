@@ -12,11 +12,11 @@ const (
 	lessonLook  = "Schau dich um: Zieh die Karte oder bewege deine Hand ein Stück weiter."
 	lessonWater = "Wähle ein Feld mit Wiese und wirke die Kraft Wasser."
 	lessonSeed  = "Lege einen Samen auf die feuchte Wiese. Daraus wächst ein Baum mit Früchten."
-	lessonAir   = "Wechsle zur Kraft Luft und wirke sie. Der Wind treibt Wolken und Feuer."
+	lessonAir   = "Wechsle zu Luft und wirke sie. Der Wind weht vom Lager weg und treibt alles fort."
 	lessonWish  = "Jemand bittet dich um etwas. Gib es genau dort, wo der goldene Ring ist."
 	lessonGolem = "Lege Stein auf ein freies Feld neben dem Lager. Dein Volk formt einen Golem."
 	lessonMist  = "Wirke etwas am Rand des Nebels. Dein Volk kommt nachsehen und entdeckt Neues."
-	lessonGuide = "Öffne die Pause und dort das Handbuch. Es zeigt dir alle Kombos."
+	lessonGuide = "Öffne das Handbuch unten in der Mitte oder in der Pause. Es zeigt dir alle Kombos."
 )
 
 // Guide are its pages in their order.
@@ -36,15 +36,21 @@ var Guide = []Page{
 	{"Land heben", true, []Icon{EarthIcon, MeadowIcon, RockIcon},
 		"Erde hebt den Boden um eine Stufe: Meer, Sand, Wiese, Fels. Über Fels kommen alle nur halb so schnell voran."},
 	{"Waldbrand", true, []Icon{FireIcon, TreeIcon, FireIcon},
-		"Feuer entzündet Bäume und Keimlinge. Nasse Pflanzen trocknet es zuerst. Dein Volk flieht davor."},
+		"Feuer entzündet Bäume und Keimlinge und springt auf andere über. Nasse Pflanzen trocknet es zuerst. Dein Volk flieht davor."},
+	{"Feuerball", true, []Icon{FireIcon, MachineIcon, FearIcon},
+		"Feuer trifft jeden Feind im Umkreis von einem Feld. Wer in den Flammen stehen bleibt, verbrennt weiter."},
 	{"Feuer lenken", true, []Icon{AirIcon, FireIcon, FireIcon},
-		"Wind treibt das Feuer in seine Richtung. Jeder Stoß Luft dreht ihn: Ost, Süd, West, Nord."},
+		"Ein Windstoß treibt Flammen sofort zwei Felder weiter. Der Wind weht immer vom Lager weg, durch das Feld, das du wählst."},
+	{"Windstoß", true, []Icon{AirIcon, MachineIcon, FearIcon},
+		"Luft wirft alle Feinde im Umkreis von drei Feldern zwei Felder weit vom Lager weg und betäubt sie."},
+	{"Nebel wegblasen", true, []Icon{AirIcon, MistIcon, MeadowIcon},
+		"Wirkst du Luft dort, wo dein Volk schon war, bläst sie den Nebel sechs Felder weit fort."},
 	{"Feuer löschen", true, []Icon{WaterIcon, FireIcon, MeadowIcon},
 		"Wasser löscht alles im Umkreis von einem Feld."},
 	{"Wald säen", true, []Icon{AirIcon, TreeIcon, SproutIcon},
 		"Bäume auf feuchter Wiese werfen Samen ab. Mit Wind fallen sie in seine Richtung."},
 	{"Wolken lenken", true, []Icon{AirIcon, CloudIcon, WaterIcon},
-		"Wolken ziehen mit dem Wind. Lenke sie über trockene Bäume, dann musst du nicht selbst gießen."},
+		"Im Wind ziehen Wolken dreimal so schnell. Wähle ein Feld auf der Seite des Lagers, zu der sie fliegen sollen."},
 	{"Gewitter lenken", true, []Icon{AirIcon, StormIcon, MachineIcon},
 		"Blitze verletzen Feinde und beschädigen ihre Lager. Sie zünden aber auch deine Bäume an."},
 	{"Steingolem", true, []Icon{StoneIcon, CampIcon, StoneGolemIcon},
@@ -56,11 +62,11 @@ var Guide = []Page{
 	{"Hütte", true, []Icon{StoneIcon, WishIcon, HutIcon},
 		"Bittet jemand um Stein, baut dein Volk daraus eine Hütte. Kinder kommen dann schneller, und alle wagen sich weiter hinaus."},
 	{"Matsch", true, []Icon{WaterIcon, MachineIcon, FearIcon},
-		"Auf nassem Boden brauchen Maschinen dreimal so lang und rosten."},
+		"Wasser schadet Feinden ein wenig. Auf nassem Boden brauchen Maschinen dreimal so lang und rosten."},
 	{"Mauer", true, []Icon{StoneIcon, MachineIcon, FearIcon},
 		"Steht ein Stein im Weg, muss die Maschine ihn zerdrücken. Das hält sie fünf Sekunden auf und beschädigt sie."},
 	{"Beben", true, []Icon{EarthIcon, MachineIcon, FearIcon},
-		"Hebst du den Boden unter Feinden, stehen sie zwei Sekunden still."},
+		"Hebst du den Boden unter Feinden, verletzt sie das, und sie stehen zwei Sekunden still."},
 	{"Frieden", true, []Icon{OreIcon, MachineIcon, HeartIcon},
 		"Maschinen riechen Erz bis fünf Felder weit. Mit drei Erz ziehen sie zufrieden ab. Nach zwölf davon herrscht Frieden."},
 	{"Lager angreifen", true, []Icon{FireIcon, DenIcon, RuinIcon},

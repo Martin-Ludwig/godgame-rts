@@ -26,7 +26,8 @@ const (
 	GoalScreen     // before a new world
 	EndScreen      // the story is over
 	AtlasScreen    // the whole world
-	GuideScreen    // the book with all combinations
+	GuideScreen    // a page of the book with all combinations
+	IndexScreen    // all pages at once
 )
 
 // Play is the world and what the player holds.
@@ -58,6 +59,8 @@ type Deed struct {
 	No     int
 	At     Place
 	Matter bool
+	Force  Force  // unless it was matter
+	Stuff  Matter // if it was
 }
 
 // Game is everything. The layer that draws only reads it.
@@ -68,9 +71,10 @@ type Game struct {
 
 	SaveFailed bool // the last try to save
 
-	options Options
-	page    int // of the guide
-	done    bool
+	options  Options
+	page     int    // of the guide
+	bookmark func() // where the guide was opened
+	done     bool
 }
 
 const (
@@ -123,6 +127,10 @@ func (g *Game) Update(in Input, dt time.Duration) {
 			return
 		}
 		g.Menu.update(in)
+		return
+	}
+	if in.Guide || in.Tap != nil && GuideArea.Contains(*in.Tap) {
+		g.openGuide()
 		return
 	}
 	if in.Pause || in.Back || in.Tap != nil && PauseArea.Contains(*in.Tap) {
@@ -278,7 +286,7 @@ func (g *Game) Heading() string {
 	if g.Screen == EndScreen {
 		return endings[g.Play.World.Outcome].heading
 	}
-	return [...]string{Title, "", textPaused, textSure, textControls, textGoal, "", textAtlas, textGuide}[g.Screen]
+	return [...]string{Title, "", textPaused, textSure, textControls, textGoal, "", textAtlas, textGuide, textGuide}[g.Screen]
 }
 
 func (p *Play) update(in Input, dt time.Duration) {
@@ -311,7 +319,12 @@ func (p *Play) update(in Input, dt time.Duration) {
 		p.say(sayMist)
 		force, matter = false, false
 	}
+	if force && p.Rest() > 0 {
+		p.say(p.Force.String() + sayRest)
+		force = false
+	}
 	if force {
+		p.World.Rested[p.Force] = p.World.Tick + rest[p.Force]
 		p.act(false, p.World.Cast(p.Force, p.Cursor))
 		p.learn.force, p.learn.at = p.Force, p.Cursor
 		p.World.sign(p.Cursor, p.Force == Fire)
@@ -346,8 +359,20 @@ func (p *Play) Part() float32 { return float32(p.rest) / float32(tick) }
 
 func (p *Play) act(matter bool, message string) {
 	p.lead = matter
-	p.Deed = Deed{p.Deed.No + 1, p.Cursor, matter}
+	p.Deed = Deed{p.Deed.No + 1, p.Cursor, matter, p.Force, p.Matter}
 	p.say(message)
+}
+
+// Rest is how much of its rest the force in the hand still needs, from 1 to 0.
+func (p *Play) Rest() float32 {
+	return max(float32(p.World.Rested[p.Force]-p.World.Tick), 0) / float32(rest[p.Force])
+}
+
+// Marks returns what the picture has not shown yet.
+func (p *Play) Marks() []Mark {
+	all := p.World.marks
+	p.World.marks = nil
+	return all
 }
 
 func (p *Play) say(s string) { p.Message, p.Fresh = s, messageTime }

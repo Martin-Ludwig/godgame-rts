@@ -74,10 +74,38 @@ var proofs = map[string]func() bool{
 		w.Cast(Fire, middle)
 		return w.At(middle).Fire > 0
 	},
+	"Feuerball": func() bool {
+		w, m := raider()
+		w.Cast(Fire, m.At)
+		first := m.Health
+		pass(w, 1)
+		return first == full-fireHarm && m.Health < first
+	},
 	"Feuer lenken": func() bool {
 		w := field(0)
-		return w.Cast(Air, middle) == East.String() && w.Cast(Air, middle) == South.String() &&
-			w.Cast(Air, middle) == West.String() && w.Cast(Air, middle) == North.String() // the rest is in TestWindDrivesFire
+		for x := 28; x < 36; x++ {
+			w.At(Place{x, 18}).Plant = Tree
+		}
+		w.Cast(Fire, middle)
+		w.Cast(Air, middle)
+		return w.Wind == East && w.At(Place{32, 18}).Fire > 0 && w.At(Place{33, 18}).Fire == 0 && w.At(Place{29, 18}).Fire == 0 &&
+			w.Gust(Place{0, 9}) == South
+	},
+	"Windstoß": func() bool {
+		w, m := raider() // the camp lies in the east
+		at := m.At
+		w.Cast(Air, m.At.plus(Place{3, 0}))
+		far := m.At.X == at.X-2
+		pass(w, 1)
+		return far && m.At.X == at.X-2 && m.Health < full
+	},
+	"Nebel wegblasen": func() bool {
+		w, p := camp()
+		w.see(p.At)
+		at, far := p.At.plus(Place{2, 0}), p.At.plus(Place{8, 0})
+		before := w.Village.Sees(far)
+		w.Cast(Air, at)
+		return !before && w.Village.Sees(far) && !w.Village.Sees(far.plus(Place{1, 0}))
 	},
 	"Feuer löschen": func() bool {
 		w := field(0)
@@ -99,9 +127,9 @@ var proofs = map[string]func() bool{
 		w := field(0)
 		w.Village.Home = middle
 		w.Cloud = &Cloud{X: middle.X * cloudSteps, Y: (middle.Y - 5) * cloudSteps, Drift: East}
-		w.Wind, w.WindLeft = South, 1000
-		pass(w, 9)
-		return w.At(middle).Damp()
+		w.Cast(Air, middle.plus(Place{0, 3}))
+		pass(w, 1)
+		return w.Wind == South && w.Cloud.Y == (middle.Y-5)*cloudSteps+3*TicksPerSecond
 	},
 	"Gewitter lenken": func() bool {
 		w, m := raider()
@@ -169,7 +197,7 @@ var proofs = map[string]func() bool{
 		w, m := raider()
 		w.Cast(Earth, m.At)
 		pass(w, 1)
-		return m.At.X == 4 && quakeTime == 2*TicksPerSecond
+		return m.At.X == 4 && m.Health == full-quakeHarm && quakeTime == 2*TicksPerSecond
 	},
 	"Frieden": func() bool {
 		w, _ := raider()
@@ -241,8 +269,17 @@ func TestPaging(t *testing.T) {
 		t.Fatalf("no %q in %s", label, labels(g))
 	}
 	press(textGuide)
+	if g.Screen != IndexScreen || len(g.Menu.Buttons) != len(Guide)+1 {
+		t.Fatalf("screen %d", g.Screen)
+	}
 	for _, b := range g.Menu.Buttons {
 		if b.Area.H < 72 || b.Area.X < 0 || b.Area.X+b.Area.W > ScreenWidth || b.Area.Y+b.Area.H > ScreenHeight {
+			t.Errorf("%s at %v", b.Label, b.Area)
+		}
+	}
+	press(Guide[0].Title)
+	for _, b := range g.Menu.Buttons {
+		if b.Area.H < 72 || b.Area.X+b.Area.W > ScreenWidth {
 			t.Errorf("%s at %v", b.Label, b.Area)
 		}
 	}
@@ -260,6 +297,7 @@ func TestPaging(t *testing.T) {
 		t.Error("L1 does not turn back")
 	}
 	g.Update(Input{Matter: true}, frame)
+	press(textIndex)
 	press(textClose)
 	if g.Screen != PauseScreen {
 		t.Errorf("it closes to screen %d", g.Screen)
@@ -269,6 +307,14 @@ func TestPaging(t *testing.T) {
 	g.Update(Input{Back: true}, frame)
 	if g.Screen != TitleScreen {
 		t.Error("B does not close it")
+	}
+	g.resume()
+	g.Update(Input{Tap: center(GuideArea)}, frame)
+	press(Guide[3].Title)
+	g.Update(Input{Back: true}, frame)
+	g.Update(Input{Back: true}, frame)
+	if g.Screen != PlayScreen {
+		t.Errorf("it does not go back to the game but to %d", g.Screen)
 	}
 }
 
@@ -312,7 +358,6 @@ func TestLessons(t *testing.T) {
 					at.X--
 				}
 			case 8:
-				g.openPause()
 				g.openGuide()
 				g.resume()
 				use = false

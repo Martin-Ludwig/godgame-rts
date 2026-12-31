@@ -95,16 +95,18 @@ type World struct {
 	Village  Village              `json:"village"`
 	Raid     Raid                 `json:"raid"`
 
-	Cloud     *Cloud `json:"cloud,omitempty"`
-	NextCloud int    `json:"nextCloud,omitempty"`
-	Bolt      Bolt   `json:"bolt"`
-	Lairs     []Lair `json:"lairs,omitempty"`
-	Finds     []Find `json:"finds,omitempty"`
-	Fallen    bool   `json:"fallen,omitempty"` // the fortress of the machines
+	Cloud     *Cloud      `json:"cloud,omitempty"`
+	NextCloud int         `json:"nextCloud,omitempty"`
+	Bolt      Bolt        `json:"bolt"`
+	Lairs     []Lair      `json:"lairs,omitempty"`
+	Finds     []Find      `json:"finds,omitempty"`
+	Rested    [forces]int `json:"rested"`           // the tick from which each force is ready
+	Fallen    bool        `json:"fallen,omitempty"` // the fortress of the machines
 
 	Outcome Outcome `json:"outcome,omitempty"`
 
-	news []string // what happened, until somebody reads it
+	news  []string // what happened, until somebody reads it
+	marks []Mark   // the same for the picture
 }
 
 // NewWorld makes an island. The same seed always gives the same one.

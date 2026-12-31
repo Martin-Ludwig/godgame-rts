@@ -54,6 +54,41 @@ func (v *view) emblem(icon core.Icon, x, y float32) {
 	}
 }
 
+// index shows every page as a tile: above what goes together, below what comes out.
+func (v *view) index(m *core.Menu) {
+	for i, page := range core.Guide {
+		a := m.Buttons[i].Area
+		back := panel
+		if i == m.Selected {
+			back = lit
+		}
+		plate(a, back)
+		if i == m.Selected && !onlyTouch() {
+			rl.DrawRectangleLinesEx(rl.Rectangle{X: float32(a.X), Y: float32(a.Y), Width: float32(a.W), Height: float32(a.H)}, 3, gold)
+		}
+		x, y := float32(a.X+a.W/2), float32(a.Y)
+		v.tiny(page.Icons[0], x-18, y+23, 30)
+		v.tiny(page.Icons[1], x+18, y+23, 30)
+		v.tiny(page.Icons[2], x, y+57, 36)
+	}
+	v.buttons(m, len(core.Guide))
+}
+
+// tiny is an emblem without its plate.
+func (v *view) tiny(icon core.Icon, x, y, size float32) {
+	e := emblems[icon]
+	switch {
+	case icon == core.WishIcon:
+		ring(x, y, size*0.4, 4, gold)
+	case e.cell >= 0:
+		v.tiles.draw(e.cell, x-size/2, y-size/2, size, rl.White)
+	case e.big >= 0:
+		v.tiles.part(e.big, x-size/2, y-size*0.44, size, size*0.88)
+	default:
+		rl.DrawRectangleRec(rl.Rectangle{X: x - size*0.4, Y: y - size*0.4, Width: size * 0.8, Height: size * 0.8}, e.land)
+	}
+}
+
 // guide shows a page: what goes together, what comes out, and why.
 func (v *view) guide(g *core.Game) {
 	const middle = core.ScreenWidth / 2
@@ -89,7 +124,7 @@ func (v *view) lesson(p *core.Play) {
 	rl.DrawRectangle(a.X, a.Y, a.W, a.H, rl.Fade(ink, 0.88))
 	rl.DrawRectangle(a.X, a.Y+a.H-3, a.W, 3, gold)
 	text(heading, 12, 8, small, gold)
-	for i, line := range wrap(words, small, core.ScreenWidth-24) {
+	for i, line := range wrap(words, small, core.LessonArea.W-24) {
 		text(line, 12, int32(32+i*24), small, ivory)
 	}
 	if hint, ok := p.Hint(); ok {

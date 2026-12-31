@@ -50,6 +50,16 @@ var gods = []struct {
 			w.Cast(Earth, r[s%len(r)].At)
 		}
 	}},
+	{"fire", func(w *World, s int) {
+		if r := w.Raid.Robots; len(r) > 0 && s%3 == 0 {
+			w.Cast(Fire, r[s%len(r)].At)
+		}
+	}},
+	{"gust", func(w *World, s int) {
+		if r := w.Raid.Robots; len(r) > 0 && s%3 == 0 {
+			w.Cast(Air, r[s%len(r)].At)
+		}
+	}},
 }
 
 // raid lets the given ship come to a healthy village and returns how it went.

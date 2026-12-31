@@ -117,11 +117,14 @@ func (t *tiles) draw(cell int, x, y, size float32, tint rl.Color) {
 }
 
 // big paints a large picture that stands with the middle of its lower edge at x, y.
-func (t *tiles) big(cell int, x, y float32, tint rl.Color) {
+func (t *tiles) big(cell int, x, y float32, tint rl.Color) { t.leaning(cell, x, y, 0, tint) }
+
+// leaning paints it turned around its feet by some degrees.
+func (t *tiles) leaning(cell int, x, y, lean float32, tint rl.Color) {
 	const wide, high = 2 * bigWidth, 2 * bigHeight
 	if t.ready() {
 		rl.DrawTexturePro(t.texture, rl.Rectangle{X: float32(cell*bigWidth) + seam, Y: cellSize + seam, Width: bigWidth - 2*seam, Height: bigHeight - seam},
-			rl.Rectangle{X: x - wide/2, Y: y - high, Width: wide, Height: high}, rl.Vector2{}, 0, tint)
+			rl.Rectangle{X: x, Y: y, Width: wide, Height: high}, rl.Vector2{X: wide / 2, Y: high}, lean, tint)
 		return
 	}
 	rl.DrawRectangleRec(rl.Rectangle{X: x - 10, Y: y - 24, Width: 20, Height: 24}, plainBig[cell])

@@ -136,6 +136,9 @@ func (p *Play) Signs() []Sign {
 				}
 			}
 		}
+		if s.On.X > PauseArea.X-edge { // the pause has its place there
+			s.On.Y = max(s.On.Y, PauseArea.H+edge)
+		}
 		out = append(out, s)
 	}
 	return out

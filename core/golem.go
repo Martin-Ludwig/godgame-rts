@@ -119,6 +119,7 @@ func (w *World) mend(m Matter, at Place) bool {
 		g := &w.Village.Golems[i]
 		if g.At == at && g.Health < full && (m == Stone && g.Clay == OfStone || m == Ore && g.Clay == OfOre) {
 			g.Health = full
+			w.mark(at, GoodMark, markWhole)
 			return true
 		}
 	}

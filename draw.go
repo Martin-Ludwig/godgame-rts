@@ -49,7 +49,10 @@ type view struct {
 	other *core.World // behind the title while there is no world yet
 
 	deed  int // the last one that was shown
-	flash float32
+	motes []mote
+	shake float32    // pixels that the map trembles
+	blown rl.Vector2 // so far the wind has carried the clouds
+	puffs float32    // of wind that are due
 }
 
 func newView() *view { return &view{other: core.NewWorld(7), land: newTerrain()} }
@@ -60,10 +63,16 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	if g.Menu == nil {
 		v.pace.Tick(dt)
 		v.follow(g.Play, float32(dt.Seconds()))
-		v.world(g.Play.World, g.Play.Part(), func() { v.cursor(g.Play, float32(dt.Seconds())) })
+		v.effects(g.Play, float32(dt.Seconds()))
+		v.world(g.Play.World, g.Play.Part(), func() {
+			v.drawMotes()
+			v.cursor(g.Play)
+		})
 		v.signs(g.Play)
+		v.weathervane(g.Play)
 		v.bar(g)
 		v.lesson(g.Play)
+		v.pause()
 		return
 	}
 	world := v.other
@@ -81,6 +90,10 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 	v.world(world, 0, func() {})
 	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, shadeOf(g.Screen)))
 	v.heading(g)
+	if g.Screen == core.IndexScreen {
+		v.index(g.Menu)
+		return
+	}
 	v.menu(g.Menu)
 }
 
@@ -92,6 +105,7 @@ type sprite struct {
 	shadow float32 // its width, 0 for none
 	fruit  int     // on a tree
 	fire   bool
+	lean   float32 // of a tree in the wind, in degrees
 	alive  bool
 
 	carries, thought, health int // -1 for none
@@ -142,6 +156,10 @@ func (v *view) visible(do func(p core.Place)) {
 // world draws the map and what comes on top of it. Part of the current tick has passed.
 func (v *view) world(w *core.World, part float32, top func()) {
 	at := rl.Vector2{X: float32(math.Round(float64(v.eye.X))), Y: float32(math.Round(float64(v.eye.Y)))}
+	if v.shake > 0 {
+		at.X += float32(math.Round(float64(spread(2 * v.shake))))
+		at.Y += float32(math.Round(float64(spread(2 * v.shake))))
+	}
 	rl.BeginMode2D(rl.Camera2D{Target: at, Zoom: 1})
 	defer rl.EndMode2D()
 	defer top()
@@ -183,7 +201,7 @@ func (v *view) world(w *core.World, part float32, top func()) {
 		}
 	}
 	if v.pace.Less < 1 {
-		v.clouds(w.Wind)
+		v.clouds()
 	}
 	v.wish(w)
 	v.sky(w)
@@ -196,7 +214,7 @@ func (v *view) sprite(s sprite) {
 		if s.cell <= bigFir && v.hides(s) {
 			tint.A = 130
 		}
-		v.tiles.big(s.cell, s.x, s.y, tint)
+		v.tiles.leaning(s.cell, s.x, s.y, s.lean, tint)
 	} else if s.cell >= 0 {
 		v.tiles.draw(s.cell, s.x-size/2, s.y-size+2, size, rl.White)
 	}
@@ -236,6 +254,9 @@ func (v *view) tile(w *core.World, p core.Place) {
 		s.cell, s.shadow = cellSprout, 20
 	case core.Tree:
 		s.cell, s.big, s.shadow, s.fruit = bigTree+int(3*hash(p.X, p.Y, 23))%3, true, 44, t.Fruit
+		if way := w.Wind.Way(); way != (core.Place{}) {
+			s.lean = 9*float32(way.X) + 5*float32(math.Sin(float64(v.time)*9+float64(p.X+2*p.Y)))
+		}
 	}
 	s.fire = t.Fire > 0
 	if s.cell >= 0 || s.fire {
@@ -445,18 +466,13 @@ func health(x, y float32, part int) {
 }
 
 // clouds are shadows that the wind carries over the map.
-func (v *view) clouds(wind core.Wind) {
-	const wide = core.Width*core.TileSize + 240
+func (v *view) clouds() {
+	const wide, high = core.Width*core.TileSize + 240, core.Height*core.TileSize + 120
+	round := func(x, size float64) float32 { return float32(x - size*math.Floor(x/size)) }
 	for i := range 24 {
-		speed := float32(6 + 3*i)
-		if wind == core.East || wind == core.West {
-			speed *= 2
-		}
-		x := float32(math.Mod(float64(v.time*speed)+float64(i*733), wide)) - 120
-		if wind == core.West {
-			x = core.Width*core.TileSize - x
-		}
-		y := float32((70 + i*167) % (core.Height * core.TileSize))
+		fast := 0.5 + float64(i%7)/7
+		x := round(float64(v.blown.X)*fast+float64(i*733), wide) - 120
+		y := round(float64(v.blown.Y)*fast+float64(70+i*167), high) - 60
 		if !v.shows(x, y) {
 			continue
 		}
@@ -465,21 +481,19 @@ func (v *view) clouds(wind core.Wind) {
 	}
 }
 
-func (v *view) cursor(p *core.Play, dt float32) {
+func (v *view) cursor(p *core.Play) {
 	middle := func(p core.Place) (x, y float32) {
 		return (float32(p.X) + 0.5) * core.TileSize, (float32(p.Y) + 0.5) * core.TileSize
-	}
-	if v.deed != p.Deed.No {
-		v.deed, v.flash = p.Deed.No, 0.35
-	}
-	if v.flash > 0 && v.pace.Less < 2 {
-		v.flash -= dt
-		x, y := middle(p.Deed.At)
-		ring(x, y, 18+(0.35-v.flash)*90, 4, rl.Fade(gold, max(v.flash/0.35, 0)))
 	}
 	x, y := middle(p.Cursor)
 	ring(x, y, 21, 6, ink)
 	ring(x, y, 20, 3, ivory)
+	if p.Force == core.Air && p.World.Village.Sees(p.Cursor) { // where a gust would go
+		way := p.World.Gust(p.Cursor).Way()
+		beat := 34 + 3*float32(math.Sin(float64(v.time)*5))
+		arrow(x+beat*float32(way.X), y+beat*float32(way.Y), way, 26, ink)
+		arrow(x+beat*float32(way.X), y+beat*float32(way.Y), way, 20, ivory)
+	}
 }
 
 // bar shows both hands with what they hold and says what is at the cursor.
@@ -506,27 +520,46 @@ func (v *view) bar(g *core.Game) {
 	}
 	slices.Reverse(notes)
 	room := core.ScreenWidth - 40 - rl.MeasureText(left, small)
-	for len(notes) > 1 && rl.MeasureText(strings.Join(notes, ", "), small) > room {
-		notes = notes[:len(notes)-1] // the numbers of the village come back after the message
+	for len(notes) > 0 && rl.MeasureText(strings.Join(notes, ", "), small) > room {
+		notes = notes[:len(notes)-1] // the numbers of the village come back when it is gone
 	}
 	right := strings.Join(notes, ", ")
 	text(right, core.ScreenWidth-10-rl.MeasureText(right, small), core.StripTop+3, small, color)
 
 	v.hand(core.ForceArea, "Kraft", p.Force.String(), forceCells[p.Force], "L1")
 	v.hand(core.MatterArea, "Stoff", p.Matter.String(), matterCells[p.Matter], "R1")
+	if a, rest := core.ForceArea, p.Rest(); rest > 0 { // it gathers strength
+		rl.DrawRectangleRec(rl.Rectangle{X: float32(a.X + 2), Y: float32(a.Y + 2), Width: float32(a.W-4) * rest, Height: float32(a.H - 4)}, rl.Fade(ink, 0.6))
+	}
 	v.next(core.NextForceArea, forceCells[p.Force.Next()], "L2")
 	v.next(core.NextMatterArea, matterCells[p.Matter.Next()], "R2")
-	a := core.PauseArea
+	a := core.GuideArea
 	plate(a, panel)
-	rl.DrawRectangleLinesEx(rl.Rectangle{X: float32(a.X + 2), Y: float32(a.Y + 2), Width: float32(a.W - 4), Height: float32(a.H - 4)}, 2, gold)
-	if showsKeys {
-		centered("Pause", a.X+a.W/2, a.Y+12, small, ivory)
-		padKey("Start", float32(a.X+a.W/2), float32(a.Y+50))
-	} else {
-		rl.DrawRectangle(a.X+a.W/2-11, a.Y+12, 8, 24, gold)
-		rl.DrawRectangle(a.X+a.W/2+3, a.Y+12, 8, 24, gold)
-		centered("Pause", a.X+a.W/2, a.Y+44, small, ivory)
+	x, y := float32(a.X+a.W/2), float32(a.Y+a.H/2)
+	for side := float32(-1); side <= 1; side += 2 { // an open book
+		page := rl.Rectangle{X: x - 13 - 13*side + 1, Y: y - 17, Width: 24, Height: 32}
+		rl.DrawRectangleRec(rl.Rectangle{X: page.X - 3, Y: page.Y - 1, Width: 30, Height: 37}, gold)
+		rl.DrawRectangleRec(page, ivory)
+		for i := range 4 {
+			rl.DrawRectangleRec(rl.Rectangle{X: page.X + 4, Y: page.Y + 6 + 6*float32(i), Width: 16, Height: 2}, faint)
+		}
 	}
+	rl.DrawRectangleRec(rl.Rectangle{X: x - 1, Y: y - 18, Width: 2, Height: 37}, ink)
+}
+
+// pause is the button in the upper right corner of the map.
+func (v *view) pause() {
+	a := core.PauseArea
+	inner := rl.Rectangle{X: float32(a.X + 12), Y: float32(a.Y + 8), Width: float32(a.W - 20), Height: float32(a.H - 20)}
+	rl.DrawRectangleRec(inner, rl.Fade(ink, 0.85))
+	rl.DrawRectangleLinesEx(inner, 2, gold)
+	x, y := inner.X+inner.Width/2, inner.Y+inner.Height/2
+	if showsKeys {
+		padKey("Start", x, y)
+		return
+	}
+	rl.DrawRectangleRec(rl.Rectangle{X: x - 11, Y: y - 13, Width: 8, Height: 26}, gold)
+	rl.DrawRectangleRec(rl.Rectangle{X: x + 3, Y: y - 13, Width: 8, Height: 26}, gold)
 }
 
 func (v *view) hand(a core.Rect, title, name string, cell int, key string) {
@@ -572,7 +605,7 @@ func (v *view) heading(g *core.Game) {
 		centered(g.Heading(), middle, 16, large, gold)
 		y := int32(56)
 		for _, c := range controls {
-			if onlyTouch() && c.touch == "" || showsKeys && c.touch == "Karte ziehen" {
+			if onlyTouch() && c.touch == "" || showsKeys && (c.touch == "Karte ziehen" || c.touch == "Buch unten") {
 				continue
 			}
 			if showsKeys {
@@ -588,10 +621,21 @@ func (v *view) heading(g *core.Game) {
 				text(c.keyboard, 60, y+2, small, faint)
 			}
 			text(c.does, 250, y+2, small, ivory)
-			y += 37
+			if y += 30; showsKeys { // the pictures of the keys are higher
+				y += 7
+			}
 		}
 	case core.GuideScreen:
 		v.guide(g)
+	case core.IndexScreen:
+		title := core.Guide[0].Title
+		if i := g.Menu.Selected; i < len(core.Guide) {
+			title = core.Guide[i].Title
+		}
+		if onlyTouch() {
+			title = "Tippe auf eine Kombo"
+		}
+		centered(title, middle, 14, large, gold)
 	case core.PauseScreen:
 		centered(g.Heading(), middle, 30, huge, gold)
 		for i, line := range g.Play.World.Progress() {
@@ -629,12 +673,19 @@ var controls = []control{
 	{[]string{"A", "B"}, "Enter, Esc", "", "Bestätigen, zurück"},
 	{[]string{"X"}, "Tab", "Zeichen am Rand", "Zu Wunsch, Feind oder Lager"},
 	{[]string{"Y"}, "M", "Pausenmenü", "Weltkarte"},
-	{[]string{"Start"}, "P", "Mitte unten", "Pause"},
+	{[]string{"Start"}, "P", "Oben rechts", "Pause"},
+	{nil, "H", "Buch unten", "Handbuch"},
 	{[]string{"Select"}, "T", "Pausenmenü", "Tempo der Zeit"},
 }
 
-func (v *view) menu(m *core.Menu) {
+func (v *view) menu(m *core.Menu) { v.buttons(m, 0) }
+
+// buttons draws the buttons of a menu from the first one on.
+func (v *view) buttons(m *core.Menu, first int) {
 	for i, b := range m.Buttons {
+		if i < first {
+			continue
+		}
 		back, letters := panel, ivory
 		if b.Renewable() {
 			letters = gold
@@ -668,7 +719,7 @@ func centered(s string, x, y, size int32, c rl.Color) {
 
 // shadeOf is how dark the world behind a menu gets. The guide has much to read.
 func shadeOf(s core.Screen) float32 {
-	if s == core.GuideScreen {
+	if s == core.GuideScreen || s == core.IndexScreen {
 		return 0.88
 	}
 	return 0.72

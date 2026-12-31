@@ -132,7 +132,7 @@ func (p *Play) Hint() (Rect, bool) {
 	}
 	l := lessons[p.lesson-1]
 	if l.hand == nil {
-		return PauseArea, p.lesson == len(lessons)
+		return GuideArea, p.lesson == len(lessons)
 	}
 	switch f, m := l.hand(p); {
 	case f != noForce && f != p.Force:

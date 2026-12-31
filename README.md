@@ -19,6 +19,9 @@ hinkommt, und nur dort kannst du wirken. Jede Hütte und jeder erfüllte Wunsch 
 und ein Zeichen am Rand des Nebels lockt es dorthin. Draußen warten Ruinen, Quellen, Verirrte, Wölfe,
 Orks und die Festung der Maschinen. Golems aus Erz greifen entdeckte Lager von selbst an.
 
+Eine neue Welt beginnt auf Wunsch mit einer Einführung: acht kurze Aufgaben, bis dahin greift niemand
+an. Das Handbuch im Haupt- und Pausenmenü zeigt zum Durchblättern alle Kombos aus Kräften und Stoffen.
+
 Goldene Ringe zeigen, worum jemand bittet: Regen, einen Samen, Stein für eine Hütte oder Erz für
 einen Golem. Erfüllte Wünsche lassen das Dorf wachsen, und zum Dank baut es dir eine Statue. Wolken
 ziehen mit dem Wind. Lenkst du ein Gewitter über Maschinen, treffen die Blitze sie.

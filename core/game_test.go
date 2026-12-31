@@ -31,6 +31,7 @@ func open(m *memory) *Game {
 // begin starts a new world from the title and reads what the goal is.
 func begin(g *Game) {
 	g.Update(Input{Confirm: true}, frame)
+	g.Update(Input{Down: true}, frame) // without the lessons
 	g.Update(Input{Confirm: true}, frame)
 }
 
@@ -93,8 +94,9 @@ func TestOnlyButtonsFromTitleToWorldAndBack(t *testing.T) {
 		t.Errorf("speed %d on screen %d", g.Play.Speed, g.Screen)
 	}
 	g.Update(Input{Down: true}, frame)
+	g.Update(Input{Down: true}, frame)
 	g.Update(Input{Confirm: true}, frame)
-	if want := "Weiterspielen,Neue Welt,Steuerung,Beenden"; g.Screen != TitleScreen || labels(g) != want {
+	if want := "Weiterspielen,Neue Welt,Steuerung,Handbuch,Beenden"; g.Screen != TitleScreen || labels(g) != want {
 		t.Errorf("screen %d with %s, want the title with %s", g.Screen, labels(g), want)
 	}
 }
@@ -185,7 +187,7 @@ func TestUpdateButtonAppearsOnTheOpenTitle(t *testing.T) {
 	g.Update(Input{Down: true}, frame)
 	ready = true
 	g.Update(Input{}, frame)
-	if labels(g) != "Neue Welt,Steuerung,Update" || g.Menu.Selected != 1 {
+	if labels(g) != "Neue Welt,Steuerung,Handbuch,Update" || g.Menu.Selected != 1 {
 		t.Errorf("%s, selected %d", labels(g), g.Menu.Selected)
 	}
 }
@@ -193,7 +195,7 @@ func TestUpdateButtonAppearsOnTheOpenTitle(t *testing.T) {
 // Whatever a menu shows has to be large enough for a finger, on the screen, and
 // reachable with the arrows.
 func TestMenus(t *testing.T) {
-	for n := 1; n <= 5; n++ {
+	for n := 1; n <= 6; n++ {
 		m := newMenu(menuBottom, nil, make([]Button, n)...)
 		for i, b := range m.Buttons {
 			a := b.Area

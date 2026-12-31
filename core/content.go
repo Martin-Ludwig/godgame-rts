@@ -250,6 +250,8 @@ const (
 	sayBurning = "Hier brennt es"
 	sayMist    = "Hier sieht dich noch niemand"
 	sayLair    = "Das Lager der Feinde bebt"
+	sayRight   = "Gut gemacht"
+	sayLearnt  = "Geschafft! Gib auf dein Volk acht"
 	sayThanks  = "Dein Volk dankt dir"
 	sayStart   = "Dein Volk sucht Wasser und Nahrung"
 
@@ -314,11 +316,18 @@ const (
 	textGranted  = "Erfüllte Wünsche: "
 	textHuts     = ", Hütten: "
 	textGoal     = "Dein Ziel"
-	textBegin    = "Beginnen"
+	textBegin    = "Ohne Einführung"
 	textFreePlay = "Weiter zuschauen"
 	textSeen     = "Entdeckt: "
 	textAtlas    = "Weltkarte"
 	textMist     = "Unbekanntes Land"
+	textGuide    = "Handbuch"
+	textClose    = "Schließen"
+	textTeach    = "Mit Einführung"
+	textSkip     = "Einführung aus"
+	textLesson   = "Einführung"
+	textCombo    = "Kombo"
+	textBasics   = "Grundlagen"
 	textPace     = "Tempo: "
 )
 

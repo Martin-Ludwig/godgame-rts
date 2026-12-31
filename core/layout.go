@@ -22,6 +22,9 @@ var (
 	NextMatterArea = Rect{560, BarTop, 80, 72}
 )
 
+// LessonArea is above the map while the player learns.
+var LessonArea = Rect{0, 0, ScreenWidth, 84}
+
 // AtlasArea shows the whole world at once.
 var AtlasArea = Rect{(ScreenWidth - Width*AtlasSize) / 2, 6, Width * AtlasSize, Height * AtlasSize}
 

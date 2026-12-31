@@ -26,6 +26,7 @@ const (
 	GoalScreen     // before a new world
 	EndScreen      // the story is over
 	AtlasScreen    // the whole world
+	GuideScreen    // the book with all combinations
 )
 
 // Play is the world and what the player holds.
@@ -44,6 +45,9 @@ type Play struct {
 	repeat  repeater
 	drag    drag
 	jumped  int
+	lesson  int // 0 without one
+	learn   learning
+	read    bool          // the guide was open
 	rest    time.Duration // less than a tick
 	unsaved time.Duration
 	lead    bool // the right hand acted last
@@ -65,6 +69,7 @@ type Game struct {
 	SaveFailed bool // the last try to save
 
 	options Options
+	page    int // of the guide
 	done    bool
 }
 
@@ -107,6 +112,9 @@ func (g *Game) Update(in Input, dt time.Duration) {
 			g.Play.center(g.Play.Cursor)
 		}
 		g.resume()
+		return
+	}
+	if g.Screen == GuideScreen && g.leaf(in) {
 		return
 	}
 	if g.Menu != nil {
@@ -157,7 +165,7 @@ func (g *Game) openTitle() {
 	} else {
 		buttons = append(buttons, Button{Label: textNew, do: g.start})
 	}
-	buttons = append(buttons, Button{Label: textControls, do: g.openControls})
+	buttons = append(buttons, Button{Label: textControls, do: g.openControls}, Button{Label: textGuide, do: g.openGuide})
 	if g.options.CanQuit {
 		buttons = append(buttons, Button{Label: textQuit, do: func() { g.done = true }})
 	}
@@ -219,7 +227,12 @@ func (g *Game) start() {
 	g.Play.center(w.Village.Home)
 	g.Play.say(sayStart)
 	g.Save()
-	g.show(GoalScreen, newMenu(menuBottom, g.resume, Button{Label: textBegin, do: g.resume}))
+	g.show(GoalScreen, newMenu(menuBottom, g.resume,
+		Button{Label: textTeach, do: func() {
+			g.Play.teach(1)
+			g.resume()
+		}},
+		Button{Label: textBegin, do: g.resume}))
 }
 
 func (g *Game) askNew() {
@@ -229,7 +242,17 @@ func (g *Game) askNew() {
 
 func (g *Game) openPause() {
 	g.Save()
-	g.show(PauseScreen, newMenu(menuBottom-40, g.resume,
+	teach := Button{Label: textLesson, do: func() {
+		g.Play.teach(1)
+		g.resume()
+	}}
+	if g.Play.lesson > 0 {
+		teach = Button{Label: textSkip, do: func() {
+			g.Play.teach(0)
+			g.resume()
+		}}
+	}
+	g.show(PauseScreen, newMenu(menuBottom+10, g.resume,
 		Button{Label: textResume, do: g.resume},
 		Button{Label: textPace + strconv.Itoa(g.Play.Speed) + "x", do: func() {
 			g.Play.faster()
@@ -237,6 +260,8 @@ func (g *Game) openPause() {
 			g.Menu.Selected = 1
 		}},
 		Button{Label: textAtlas, do: g.openAtlas},
+		Button{Label: textGuide, do: g.openGuide},
+		teach,
 		Button{Label: textMain, do: g.openTitle}))
 }
 
@@ -253,7 +278,7 @@ func (g *Game) Heading() string {
 	if g.Screen == EndScreen {
 		return endings[g.Play.World.Outcome].heading
 	}
-	return [...]string{Title, "", textPaused, textSure, textControls, textGoal, "", textAtlas}[g.Screen]
+	return [...]string{Title, "", textPaused, textSure, textControls, textGoal, "", textAtlas, textGuide}[g.Screen]
 }
 
 func (p *Play) update(in Input, dt time.Duration) {
@@ -288,12 +313,16 @@ func (p *Play) update(in Input, dt time.Duration) {
 	}
 	if force {
 		p.act(false, p.World.Cast(p.Force, p.Cursor))
+		p.learn.force, p.learn.at = p.Force, p.Cursor
 		p.World.sign(p.Cursor, p.Force == Fire)
 	}
 	if matter {
 		p.act(true, p.World.Put(p.Matter, p.Cursor))
+		p.learn.matter, p.learn.at = p.Matter, p.Cursor
 		p.World.sign(p.Cursor, false)
 	}
+
+	p.learnt()
 
 	if in.Faster {
 		p.faster()

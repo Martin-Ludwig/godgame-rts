@@ -63,6 +63,7 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 		v.world(g.Play.World, g.Play.Part(), func() { v.cursor(g.Play, float32(dt.Seconds())) })
 		v.signs(g.Play)
 		v.bar(g)
+		v.lesson(g.Play)
 		return
 	}
 	world := v.other
@@ -78,7 +79,7 @@ func (v *view) draw(g *core.Game, dt time.Duration) {
 		return
 	}
 	v.world(world, 0, func() {})
-	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, 0.72))
+	rl.DrawRectangle(0, 0, core.ScreenWidth, core.ScreenHeight, rl.Fade(ink, shadeOf(g.Screen)))
 	v.heading(g)
 	v.menu(g.Menu)
 }
@@ -589,15 +590,17 @@ func (v *view) heading(g *core.Game) {
 			text(c.does, 250, y+2, small, ivory)
 			y += 37
 		}
+	case core.GuideScreen:
+		v.guide(g)
 	case core.PauseScreen:
-		centered(g.Heading(), middle, 40, huge, gold)
+		centered(g.Heading(), middle, 30, huge, gold)
 		for i, line := range g.Play.World.Progress() {
-			centered(line, middle, int32(130+i*30), small, ivory)
+			centered(line, middle, int32(110+i*30), small, ivory)
 		}
 	case core.GoalScreen:
-		centered(g.Heading(), middle, 50, huge, gold)
+		centered(g.Heading(), middle, 30, huge, gold)
 		for i, line := range core.GoalLines {
-			centered(line, middle, int32(150+i*40), small, ivory)
+			centered(line, middle, int32(112+i*33), small, ivory)
 		}
 	case core.EndScreen:
 		centered(g.Heading(), middle, 40, huge, gold)
@@ -661,4 +664,12 @@ func text(s string, x, y, size int32, c rl.Color) { rl.DrawText(s, x, y, size, c
 
 func centered(s string, x, y, size int32, c rl.Color) {
 	text(s, x-rl.MeasureText(s, size)/2, y, size, c)
+}
+
+// shadeOf is how dark the world behind a menu gets. The guide has much to read.
+func shadeOf(s core.Screen) float32 {
+	if s == core.GuideScreen {
+		return 0.88
+	}
+	return 0.72
 }

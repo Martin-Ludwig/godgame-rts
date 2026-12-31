@@ -36,6 +36,9 @@ func (p *Play) placeAt(at Point) Place {
 // touch moves the map or the hand.
 func (p *Play) touch(in Input) {
 	d := &p.drag
+	if p.lesson > 0 && in.Tap != nil && LessonArea.Contains(*in.Tap) {
+		return
+	}
 	if in.Tap != nil && MapArea.Contains(*in.Tap) {
 		for _, s := range p.Signs() {
 			if dx, dy := in.Tap.X-s.On.X, in.Tap.Y-s.On.Y; dx*dx+dy*dy < signSize*signSize {
@@ -109,14 +112,18 @@ func (p *Play) events() []Sign {
 
 // Signs are those of the events that are not on the screen.
 func (p *Play) Signs() []Sign {
+	const edge = 26
+	top := int32(edge)
+	if p.lesson > 0 {
+		top += LessonArea.H
+	}
 	var out []Sign
 	for _, s := range p.events() {
 		x, y := int32(s.At.X)*TileSize+TileSize/2-p.View.X, int32(s.At.Y)*TileSize+TileSize/2-p.View.Y
 		if MapArea.Contains(Point{x, y}) {
 			continue
 		}
-		const edge = 26
-		s.On = Point{min(max(x, edge), MapArea.W-edge), min(max(y, edge), MapArea.H-edge)}
+		s.On = Point{min(max(x, edge), MapArea.W-edge), min(max(y, top), MapArea.H-edge)}
 		for _, o := range out { // side by side
 			if dx, dy := s.On.X-o.On.X, s.On.Y-o.On.Y; dx*dx+dy*dy < 4*edge*edge {
 				if o.On.X == edge || o.On.X == MapArea.W-edge {

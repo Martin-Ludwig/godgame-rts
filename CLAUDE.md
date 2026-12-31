@@ -26,6 +26,7 @@ Talk to him in German, explain concepts, he likes to learn. The game speaks Germ
 - Nothing may search the whole map for every person in every tick: `go test ./core -run XX -bench Step` has to stay below 0.2 ms.
 - Somebody always wants something (`core/wish.go`): a `Wish` has a place, and `World.grant` checks after every deed whether it was the right one. Nobody is punished for a wish that is not granted. Granted ones bring huts (children come sooner) and a statue (braver blows).
 - The sky acts by itself (`core/sky.go`): clouds go where the wind blows, lightning sets trees on fire and hits machines. `go test ./core -run Happens -v` counts how much happens in the first minutes.
+- The guide (`core/content_guide.go`) is a book with every combination, and `core/guide_test.go` plays each one. Whoever adds or changes a rule adds or changes its page and its proof. The lessons (`core/lesson.go`) teach the first steps, until their end nobody attacks.
 - The people shape golems (`core/golem.go`) only out of matter that the god puts beside the camp, so none may lie there from the start.
 - Everything can be played with buttons alone, on the web also by touch. A confirms, B goes back, Start pauses. Touch targets are at least 72 px high, letters at least 20 px.
 - Pictures of buttons (`padKey`) appear only with the tag `rg35`.

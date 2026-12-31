@@ -30,10 +30,11 @@ type savedGame struct {
 	Cursor Place  `json:"cursor"`
 	Force  Force  `json:"force"`
 	Matter Matter `json:"matter"`
+	Lesson int    `json:"lesson,omitempty"`
 }
 
 func encode(p *Play) ([]byte, error) {
-	return json.Marshal(savedGame{saveFormat, p.World, p.Cursor, p.Force, p.Matter})
+	return json.Marshal(savedGame{saveFormat, p.World, p.Cursor, p.Force, p.Matter, p.lesson})
 }
 
 func decode(data []byte) (*Play, error) {
@@ -90,6 +91,9 @@ func decode(data []byte) (*Play, error) {
 		}
 	}
 	p := &Play{Speed: 1, World: s.World, Cursor: s.Cursor, Force: s.Force, Matter: s.Matter}
+	if s.Lesson > 0 && s.Lesson <= len(lessons) {
+		p.teach(s.Lesson)
+	}
 	p.center(p.Cursor)
 	return p, nil
 }

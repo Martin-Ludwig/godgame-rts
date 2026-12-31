@@ -266,14 +266,15 @@ func (w *World) takeNews() string {
 	return last
 }
 
-// sign tells everybody who sees a deed. Who has no urgent need comes to look.
+// sign tells everybody who sees a deed. Who has no urgent need comes to look, but nobody
+// leaves a golem half done.
 func (w *World) sign(at Place, scary bool) {
 	for i := range w.Village.People {
 		p := &w.Village.People[i]
 		switch d := p.At.far(at); {
 		case scary && d <= sight:
 			p.scare(at)
-		case !scary && d <= signSight && p.Scared == 0 && p.Thirst < urgent && p.Hunger < urgent && !p.Child():
+		case !scary && d <= signSight && p.Scared == 0 && p.Thirst < urgent && p.Hunger < urgent && !p.Child() && p.Goal != Shape:
 			p.Goal, p.Mark, p.Wait = Look, at, 0
 		}
 	}
